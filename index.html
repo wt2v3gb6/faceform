@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Compare facial proportions from a selfie with five reference shapes.">
+  <title>Faceform · Facial geometry</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <a class="brand" href="./">Faceform</a>
+      <span>Private, in-browser analysis</span>
+    </header>
+    <section class="intro">
+      <h1>Find your closest<br><em>face shape.</em></h1>
+      <p>Upload a front-facing selfie to compare your facial proportions with five reference shapes.</p>
+    </section>
+    <div class="workspace">
+      <section class="panel">
+        <h2>Selfie</h2>
+        <div class="preview">
+          <canvas id="preview" width="600" height="460" aria-label="Selfie or example with measurement guides"></canvas>
+          <div class="placeholder" id="placeholder">
+            <p>Use a well-lit photo with one face looking straight ahead.</p>
+            <button type="button" id="choose">Choose a selfie</button>
+          </div>
+        </div>
+        <input id="photo" type="file" accept="image/*" hidden>
+        <div class="actions">
+          <button type="button" id="replace" hidden>Choose another photo</button>
+          <button type="button" class="secondary" id="example">Try an example</button>
+        </div>
+        <p id="status" role="status" aria-live="polite"></p>
+      </section>
+      <section class="panel" aria-labelledby="results-title">
+        <h2 id="results-title">Closest matches</h2>
+        <p id="empty">Your ranked shapes and measurements will appear here.</p>
+        <div id="results" hidden>
+          <ol id="matches"></ol>
+          <h3>Measured proportions</h3>
+          <dl id="measurements"></dl>
+          <p class="note">Distances are relative to illustrative shape templates. Lower is closer. Camera angle and expression can change the ranking.</p>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
