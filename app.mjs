@@ -1,9 +1,9 @@
-import { normalize, parseReferences, rank } from "./matching.mjs?v=area-ranking";
+import { normalize, parseReferences, rank } from "./matching.mjs?v=skin-cheeks";
 import { estimatePhotoTraits } from "./photo-traits.mjs";
 import { estimateFaceMeasurements } from "./face-measurements.mjs";
-import { combinePhotos } from "./photo-consensus.mjs?v=area-ranking";
+import { combinePhotos } from "./photo-consensus.mjs?v=skin-cheeks";
 import { setupRegionPicker } from "./region-map.mjs?v=map-only";
-import { combineSkinTones, estimateSkinTone, skinToneBand, skinToneBands } from "./skin-tone.mjs";
+import { combineSkinTones, estimateSkinTone, skinToneBand, skinToneBands } from "./skin-tone.mjs?v=skin-cheeks";
 import { drawFaceMarkers } from "./face-markers.mjs?v=jaw-angles";
 import { detectFaceOutline, loadFaceOutlineModel } from "./face-outline.mjs?v=jaw-angles";
 
@@ -71,7 +71,7 @@ function loadResources() {
       if (!response.ok) throw new Error("Could not load reference face proportions");
       return response.json();
     }).catch(() => undefined);
-    const skinSamples = fetch("./skin-reference.json").then(response => {
+    const skinSamples = fetch("./skin-reference.json?v=skin-cheeks").then(response => {
       if (!response.ok) throw new Error("Could not load reference skin samples");
       return response.json();
     }).catch(() => undefined);
@@ -383,7 +383,7 @@ function presentAnalysis(shots, { index, traits, locations, referenceMeasurement
       : "Samodejna ocena barve oči ni na voljo. Izbereš jo lahko spodaj.";
     const band = skinToneBand(analysis.skinTone?.lightness);
     $("skin-estimate").textContent = band
-      ? "Ocenjen je " + band.label.toLowerCase() + " ton kože. Osvetlitev lahko vpliva na oceno."
+      ? "Vidna svetlost kože na licih kaže na " + band.label.toLowerCase() + " ton. Osvetlitev lahko vpliva na oceno."
       : "Ton kože s fotografije ni dovolj zanesljivo razviden. Lahko ga izbereš ročno.";
   }
   previewIndex = keepSettings ? Math.min(previewIndex, shots.length - 1) : 0;

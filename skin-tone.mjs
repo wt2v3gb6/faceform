@@ -20,7 +20,7 @@ function lightness(r, g, b) {
   return relativeY <= 216 / 24389 ? relativeY * 24389 / 27 : 116 * Math.cbrt(relativeY) - 16;
 }
 
-function sampleCheek(context, center, radius) {
+function samplePatch(context, center, radius) {
   const left = Math.floor(center.x - radius);
   const top = Math.floor(center.y - radius);
   const size = 2 * radius + 1;
@@ -45,16 +45,33 @@ function sampleCheek(context, center, radius) {
   }
 
   const coverage = samples.length / total;
-  if (coverage < 0.55) return undefined;
+  if (coverage < 0.65) return undefined;
   samples.sort((a, b) => a - b);
   const quantile = p => samples[Math.round(p * (samples.length - 1))];
-  if (quantile(0.9) - quantile(0.1) > 20) return undefined;
-  return { lightness: quantile(0.5), coverage };
+  const spread = quantile(0.9) - quantile(0.1);
+  if (spread > 14) return undefined;
+  return { lightness: quantile(0.5), quality: coverage * (1 - spread / 45) };
+}
+
+function sampleCheek(context, centers, radius) {
+  const patches = centers.map(center => samplePatch(context, center, radius)).filter(Boolean)
+    .sort((a, b) => a.lightness - b.lightness);
+  if (patches.length < 2) return undefined;
+  const median = patches.length === 2 ? (patches[0].lightness + patches[1].lightness) / 2 : patches[1].lightness;
+  const agreeing = patches.filter(patch => Math.abs(patch.lightness - median) <= 5);
+  if (agreeing.length < 2) return undefined;
+  return {
+    lightness: agreeing.reduce((sum, patch) => sum + patch.lightness, 0) / agreeing.length,
+    quality: agreeing.reduce((sum, patch) => sum + patch.quality, 0) / agreeing.length,
+  };
 }
 
 export function estimateSkinTone(canvas, landmarks) {
   const points = landmarks?.positions;
-  if (![36, 39, 42, 45].every(i => Number.isFinite(points?.[i]?.x) && Number.isFinite(points?.[i]?.y))) {
+  const leftEdge = [1, 2, 3, 4, 5, 6, 7];
+  const rightEdge = [15, 14, 13, 12, 11, 10, 9];
+  if (![36, 39, 42, 45, 30, 31, 35, 48, 54, ...leftEdge, ...rightEdge].every(i =>
+    Number.isFinite(points?.[i]?.x) && Number.isFinite(points?.[i]?.y))) {
     return undefined;
   }
   const midpoint = (a, b) => ({ x: (points[a].x + points[b].x) / 2, y: (points[a].y + points[b].y) / 2 });
@@ -67,22 +84,41 @@ export function estimateSkinTone(canvas, landmarks) {
   const eyeWidths = [[36, 39], [42, 45]].map(([a, b]) =>
     Math.hypot(points[a].x - points[b].x, points[a].y - points[b].y));
   if (Math.min(...eyeWidths) < Math.max(...eyeWidths) * 0.65) return undefined;
-  const center = midpoint(36, 45);
-  const cheeks = [-0.40, 0.40].map(side => ({
-    x: center.x + side * dx - 0.37 * dy,
-    y: center.y + side * dy + 0.37 * dx,
-  }));
-  const radius = Math.max(4, Math.round(0.09 * span));
+
+  const ux = dx / span;
+  const uy = dy / span;
+  const across = ({ x, y }) => x * ux + y * uy;
+  const down = ({ x, y }) => y * ux - x * uy;
+  const start = Math.max(down(points[30]) + 0.05 * span, down(midpoint(36, 45)) + 0.46 * span);
+  const end = down(midpoint(48, 54)) - 0.08 * span;
+  if (end - start < 0.12 * span) return undefined;
+  const radius = Math.max(3, Math.round(0.066 * span));
+
+  // Place the samples inside the lower cheeks, between the nose, mouth and jaw.
+  const cheeks = [[leftEdge, 31, 48], [rightEdge, 35, 54]].map(([edge, wing, mouth]) =>
+    [0.08, 0.49, 0.90].flatMap((ratio, row) => {
+      const vertical = start + (end - start) * ratio;
+      const i = edge.findIndex(index => down(points[index]) > vertical);
+      if (i < 1) return [];
+      const upper = points[edge[i - 1]];
+      const lower = points[edge[i]];
+      const t = (vertical - down(upper)) / (down(lower) - down(upper));
+      const boundary = across(upper) + t * (across(lower) - across(upper));
+      const inner = across(points[wing]) * (1 - ratio) + across(points[mouth]) * ratio;
+      if (Math.abs(boundary - inner) < 3.6 * radius) return [];
+      const horizontal = inner + (row === 1 ? 0.29 : 0.45) * (boundary - inner);
+      return [{ x: ux * horizontal - uy * vertical, y: uy * horizontal + ux * vertical }];
+    }));
   const context = canvas.getContext("2d");
   if (!context) return undefined;
   try {
-    const [left, right] = cheeks.map(cheek => sampleCheek(context, cheek, radius));
+    const [left, right] = cheeks.map(centers => sampleCheek(context, centers, radius));
     if (!left || !right) return undefined;
     const difference = Math.abs(left.lightness - right.lightness);
-    if (difference > 11) return undefined;
+    if (difference > 8) return undefined;
     return {
       lightness: (left.lightness + right.lightness) / 2,
-      quality: Math.min(left.coverage, right.coverage) * (1 - difference / 22),
+      quality: Math.min(left.quality, right.quality) * (1 - difference / 20),
     };
   } catch {
     return undefined;

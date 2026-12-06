@@ -1,4 +1,4 @@
-import { normalize } from "./matching.mjs?v=area-ranking";
+import { normalize } from "./matching.mjs?v=skin-cheeks";
 
 function majority(values) {
   const known = values.filter(Boolean);

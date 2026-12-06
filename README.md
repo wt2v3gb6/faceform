@@ -12,7 +12,7 @@ Obris čela, lic, čeljusti in brade temelji na obraznih točkah MediaPipe. Prog
 
 Vrstni red dopolnijo strukturirane lastnosti iz [opisov Human Phenotypes](https://phenotypes.net/about). Barvo oči lahko program predlaga, če je vzorec obeh šarenic dovolj jasen. Barvo in teksturo las lahko izbere uporabnik. Kadar opis dopušča več vrednosti, je vpliv ujemanja manjši. Lastnosti brez podatka nimajo vpliva na oceno.
 
-Ton kože je približna ocena vidne svetlosti na obeh licih. Ob neenakomerni osvetlitvi ali neskladnih posnetkih je samodejna ocena izpuščena. Uporabnik lahko predlog popravi ali izključi. Ocena ima majhen vpliv na vrstni red prek primerjave s svetlostjo na referenčnih slikah.
+Ton kože je približna ocena vidne svetlosti iz več mest na obeh licih, med nosom, usti in robom obraza. Ocena temelji na ujemajočih se meritvah. Pri neenakomerni osvetlitvi ali neskladnih posnetkih je lahko izpuščena. Uporabnik jo lahko popravi ali izključi. Enako izmerjena svetlost na referenčnih slikah ima majhen vpliv na vrstni red.
 
 Približno območje lahko uporabnik označi na zemljevidu. Izbor ostane v brskalniku. Prednost je omejena na dve točki oziroma na polovico razlike do 100. Odvisna je od razdalje do najbližje označene celice na [zgodovinskem zemljevidu reference](https://phenotypes.net/) in postopno pade na nič pri 4000 km. Pri razliki do ene točke med prvima zadetkoma vmesnik pokaže, da sta oceni blizu. Podlaga zemljevida uporablja poenostavljene obrise [Natural Earth](https://www.naturalearthdata.com/about/) prek paketa world-atlas 2.0.2.
 

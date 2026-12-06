@@ -90,13 +90,15 @@ function areaBoost(region, locations, score) {
 
 function compareSkinTone(query, reference) {
   if (!query || !reference) return undefined;
-  const difference = (query.lightness - reference.lightness) / 13;
+  const quality = Math.min(query.quality, reference.quality);
+  if (!(quality >= 0.55)) return undefined;
+  const difference = (query.lightness - reference.lightness) / 10;
   const agreement = Math.exp(-0.5 * difference * difference);
-  const weight = 2 * Math.min(query.quality, reference.quality);
+  const weight = 2 * quality;
   const adjustment = weight * (agreement >= 0.6
     ? (agreement - 0.6) / 0.4
     : (agreement - 0.6) / 0.6);
-  return { agreement, adjustment };
+  return { agreement: quality >= 0.7 ? agreement : undefined, adjustment };
 }
 
 const outlineWeights = [0.6, 0.8, 1, 1, 1.15, 1.15, 1, 0.8];
