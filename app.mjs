@@ -1,8 +1,9 @@
-import { normalize, parseReferences, rank } from "./matching.mjs?v=traits";
+import { normalize, parseReferences, rank } from "./matching.mjs?v=skin";
 import { estimatePhotoTraits } from "./photo-traits.mjs";
 import { estimateFaceMeasurements } from "./face-measurements.mjs";
-import { combinePhotos } from "./photo-consensus.mjs?v=traits";
+import { combinePhotos } from "./photo-consensus.mjs?v=skin";
 import { setupRegionPicker } from "./region-map.mjs";
+import { combineSkinTones, estimateSkinTone, skinToneBand, skinToneBands } from "./skin-tone.mjs";
 
 const $ = id => document.getElementById(id);
 const canvas = $("preview");
@@ -17,6 +18,8 @@ const photoSlots = Array.from(document.querySelectorAll("[data-photo-slot]"));
 const groupButtons = Array.from($("group").querySelectorAll("[data-reference-group]"));
 const dropZone = $("preview-drop");
 const status = $("status");
+const skinSelect = $("skinTone");
+skinSelect.append(...skinToneBands.map(band => new Option(band.label, band.value)));
 const traitLabels = {
   eyeColor: "barva oči",
   hairTexture: "tekstura las",
@@ -60,17 +63,22 @@ function loadResources() {
       if (!response.ok) throw new Error("Could not load reference face proportions");
       return response.json();
     }).catch(() => undefined);
-    const [index, traits, locations, referenceMeasurements] = await Promise.all([
+    const skinSamples = fetch("./skin-reference.json").then(response => {
+      if (!response.ok) throw new Error("Could not load reference skin samples");
+      return response.json();
+    }).catch(() => undefined);
+    const [index, traits, locations, referenceMeasurements, referenceSkin] = await Promise.all([
       references,
       descriptions,
       geography,
       faceMeasures,
+      skinSamples,
       api.nets.ssdMobilenetv1.loadFromUri(models),
       api.nets.faceLandmark68Net.loadFromUri(models),
       api.nets.faceRecognitionNet.loadFromUri(models),
       api.nets.ageGenderNet.loadFromUri(models),
     ]);
-    return { api, index, traits, locations, referenceMeasurements };
+    return { api, index, traits, locations, referenceMeasurements, referenceSkin };
   })().catch(error => {
     resources = undefined;
     throw error;
@@ -199,6 +207,12 @@ function appendMatches() {
       location.textContent = "Prednost območja +" + number.format(match.regionBonus) + " točke";
       details.append(location);
     }
+    if (match.skinAgreement >= 0.8 || match.skinAgreement <= 0.3) {
+      const tone = document.createElement("small");
+      tone.className = "match-comparisons";
+      tone.textContent = match.skinAgreement >= 0.8 ? "Podoben ton kože" : "Ton kože odstopa";
+      details.append(tone);
+    }
     if (match.comparisons.length) {
       const compared = document.createElement("small");
       compared.className = "match-comparisons";
@@ -224,10 +238,13 @@ function appendMatches() {
 
 function showGroup() {
   if (!analysis) return;
-  const { query, index, traits, locations, measurements, referenceMeasurements } = analysis;
+  const { query, index, traits, locations, measurements, referenceMeasurements, referenceSkin } = analysis;
   const observed = Object.fromEntries(Object.keys(traitLabels).map(trait => [trait, $(trait).value]));
+  const manualTone = skinToneBands.find(band => band.value === skinSelect.value);
+  const skinTone = skinSelect.value === "auto" ? analysis.skinTone
+    : manualTone && { lightness: manualTone.center, quality: 1 };
   matches = rank(query, index, referenceGroup, traits, observed, {
-    region, locations, measurements, referenceMeasurements,
+    region, locations, measurements, referenceMeasurements, skinTone, referenceSkin,
   });
   showProportions(analysis);
   $("location-comparison").hidden = !region;
@@ -287,17 +304,20 @@ async function inspectPhoto(photo, api, existing, withTraits) {
       query: normalize(face.descriptor),
       maleProbability: face.gender === "male" ? face.genderProbability : 1 - face.genderProbability,
       eyeColor: withTraits ? estimatePhotoTraits(photo, face.landmarks).eyeColor : undefined,
+      skinTone: estimateSkinTone(photo, face.landmarks),
       measurements: estimateFaceMeasurements(face.landmarks, photo),
     },
   };
 }
 
-function presentAnalysis(shots, { index, traits, locations, referenceMeasurements }, keepSettings) {
+function presentAnalysis(shots, { index, traits, locations, referenceMeasurements, referenceSkin }, keepSettings) {
   if (!keepSettings) {
     overrides.clear();
     for (const trait of Object.keys(traitLabels)) $(trait).value = "";
+    skinSelect.value = "auto";
   }
-  analysis = { shots, index, traits, locations, referenceMeasurements, ...combinePhotos(shots) };
+  analysis = { shots, index, traits, locations, referenceMeasurements, referenceSkin,
+    skinTone: combineSkinTones(shots), ...combinePhotos(shots) };
   const { group, eyeColor } = analysis;
   if (!overrides.has("group")) referenceGroup = group;
   for (const button of groupButtons) {
@@ -315,6 +335,10 @@ function presentAnalysis(shots, { index, traits, locations, referenceMeasurement
     $("eye-estimate").textContent = label
       ? "Po oceni s fotografij so oči " + label.textContent.toLowerCase() + ". Po potrebi popravi izbiro."
       : "Samodejna ocena barve oči ni na voljo. Izbereš jo lahko spodaj.";
+    const band = skinToneBand(analysis.skinTone?.lightness);
+    $("skin-estimate").textContent = band
+      ? "Ocenjen je " + band.label.toLowerCase() + " ton kože. Osvetlitev lahko vpliva na oceno."
+      : "Ton kože s fotografije ni dovolj zanesljivo razviden. Lahko ga izbereš ročno.";
   }
   previewIndex = keepSettings ? Math.min(previewIndex, shots.length - 1) : 0;
   updatePhotoSlots(shots);
@@ -448,6 +472,7 @@ for (const field of Object.keys(traitLabels)) {
   });
 }
 $("more").addEventListener("click", appendMatches);
+skinSelect.addEventListener("change", showGroup);
 const workflowLinks = Array.from(document.querySelectorAll(".workflow a"));
 function syncWorkflow() {
   const active = workflowLinks.find(link => link.hash === location.hash) ?? workflowLinks[0];

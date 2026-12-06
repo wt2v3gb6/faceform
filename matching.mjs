@@ -87,20 +87,35 @@ function areaBoost(region, locations, score) {
   return Math.min(2, (100 - score) * 0.1) * proximity ** 2;
 }
 
+function compareSkinTone(query, reference) {
+  if (!query || !reference) return undefined;
+  const difference = (query.lightness - reference.lightness) / 13;
+  const agreement = Math.exp(-0.5 * difference * difference);
+  const weight = 2 * Math.min(query.quality, reference.quality);
+  const adjustment = weight * (agreement >= 0.6
+    ? (agreement - 0.6) / 0.4
+    : (agreement - 0.6) / 0.6);
+  return { agreement, adjustment };
+}
+
 export function rank(query, references, group, descriptions = {}, observed = {}, options = {}) {
-  const { region, locations, measurements, referenceMeasurements } = options;
+  const { region, locations, measurements, referenceMeasurements, skinTone, referenceSkin } = options;
   return references.filter(reference => reference.group === group).map(reference => {
     const cosine = query.reduce((sum, value, i) => sum + value * reference.vector[i], 0);
     const key = reference.path.slice(0, -5);
     const { bonus, penalty, comparisons } = compareTraits(descriptions[key], observed);
     const shape = compareProportions(measurements, referenceMeasurements?.[reference.path]);
-    const positive = bonus + shape.bonus;
+    const skin = compareSkinTone(skinTone, referenceSkin?.[reference.path]);
+    const skinAdjustment = skin?.adjustment ?? 0;
+    const positive = bonus + shape.bonus + Math.max(0, skinAdjustment);
     const base = Math.min(100, Math.max(0, cosine * 100));
     const remaining = 100 - base;
     const boost = positive > 0 ? remaining * positive / (remaining + positive) : 0;
-    const appearance = (base + boost) * (1 - (penalty + shape.penalty) / 100);
+    const negative = penalty + shape.penalty + Math.max(0, -skinAdjustment);
+    const appearance = (base + boost) * (1 - negative / 100);
     const regionBonus = areaBoost(region, locations?.[key], appearance);
     const score = appearance + regionBonus;
-    return { ...reference, similarity: score, score, cosine, comparisons, proportions: shape.comparisons, regionBonus };
+    return { ...reference, similarity: score, score, cosine, comparisons, proportions: shape.comparisons,
+      skinAgreement: skin?.agreement, regionBonus };
   }).sort((a, b) => b.score - a.score || b.cosine - a.cosine);
 }

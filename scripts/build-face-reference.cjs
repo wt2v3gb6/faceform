@@ -1,5 +1,5 @@
 // Use an expanded phenotypes-master archive, Microsoft Edge and Playwright.
-// node scripts/build-face-reference.cjs <archive-dir> [diagnostics-output.json]
+// node scripts/build-face-reference.cjs <archive-dir> [diagnostics-output.json] [--skin]
 const fs = require("node:fs/promises");
 const http = require("node:http");
 const path = require("node:path");
@@ -9,6 +9,7 @@ const { chromium } = require("playwright");
 const root = path.join(__dirname, "..");
 const output = path.join(root, "face-reference.json");
 const measurementModule = path.join(root, "face-measurements.mjs");
+const skinModule = path.join(root, "skin-tone.mjs");
 
 async function loadWorkers(browser, url, descriptors) {
   return Promise.all(Array.from({ length: 3 }, async () => {
@@ -27,10 +28,11 @@ async function loadWorkers(browser, url, descriptors) {
   }));
 }
 
-async function inspect(page, tasks) {
-  return page.evaluate(async tasks => {
+async function inspect(page, tasks, skinOnly) {
+  return page.evaluate(async ({ tasks, skinOnly }) => {
     const results = [];
-    const measureVariant = tasks.some(task => task.variant)
+    const measureSkin = skinOnly ? (await import("/skin-tone.mjs")).estimateSkinTone : undefined;
+    const measureVariant = !skinOnly && tasks.some(task => task.variant)
       ? (await import("/face-measurements.mjs")).estimateFaceMeasurements : undefined;
     for (const { file, variant } of tasks) {
       const image = new Image();
@@ -67,22 +69,23 @@ async function inspect(page, tasks) {
       const { landmarks, descriptor } = faces[0];
       results.push({
         file, variant, width: canvas.width, height: canvas.height,
-        positions: !variant && landmarks.positions.map(({ x, y }) => ({ x, y })),
+        positions: !skinOnly && !variant && landmarks.positions.map(({ x, y }) => ({ x, y })),
         descriptor: descriptor && Array.from(descriptor),
         measurements: measureVariant?.(landmarks, canvas),
+        skinTone: measureSkin?.(canvas, landmarks),
       });
     }
     return results;
-  }, tasks);
+  }, { tasks, skinOnly });
 }
 
-async function collect(pages, tasks) {
+async function collect(pages, tasks, skinOnly = false) {
   const results = [];
   const batchSize = 12;
   for (let i = 0; i < tasks.length; i += pages.length * batchSize) {
     const batches = await Promise.all(pages.map((page, j) => {
       const offset = i + j * batchSize;
-      return inspect(page, tasks.slice(offset, offset + batchSize));
+      return inspect(page, tasks.slice(offset, offset + batchSize), skinOnly);
     }));
     results.push(...batches.flat());
     console.log("Detected %d faces in %d of %d photos", results.length,
@@ -92,7 +95,8 @@ async function collect(pages, tasks) {
 }
 
 async function main() {
-  const [, , archiveDirectory, diagnosticsPath] = process.argv;
+  const skinOnly = process.argv.includes("--skin");
+  const [archiveDirectory, diagnosticsPath] = process.argv.slice(2).filter(argument => argument !== "--skin");
   if (!archiveDirectory) throw new Error("Provide the expanded phenotypes-master archive path.");
   const archive = path.resolve(archiveDirectory);
   const rows = JSON.parse(await fs.readFile(path.join(root, "references.json"), "utf8"));
@@ -100,6 +104,7 @@ async function main() {
   const browserFiles = new Map([
     ["/face-api.min.js", path.join(archive, "face-api.min.js")],
     ["/face-measurements.mjs", measurementModule],
+    ["/skin-tone.mjs", skinModule],
   ]);
   for (const file of files) browserFiles.set("/faces/" + file, path.join(archive, "faces", file));
   for (const model of await fs.readdir(path.join(archive, "models"))) {
@@ -130,7 +135,18 @@ async function main() {
     try {
       const url = "http://127.0.0.1:" + server.address().port;
       const pages = await loadWorkers(browser, url, Boolean(diagnosticsPath));
-      const raw = await collect(pages, files.map(file => ({ file, variant: 0 })));
+      const raw = await collect(pages, files.map(file => ({ file, variant: 0 })), skinOnly);
+      if (skinOnly) {
+        const tones = raw.flatMap(({ file, skinTone }) => skinTone ? [[file, {
+          lightness: Number(skinTone.lightness.toFixed(2)),
+          quality: Number(skinTone.quality.toFixed(3)),
+        }]] : []);
+        if (!tones.length) throw new Error("No suitable reference skin samples.");
+        const lines = tones.map(([file, values]) => "  " + JSON.stringify(file) + ": " + JSON.stringify(values));
+        await fs.writeFile(path.join(root, "skin-reference.json"), "{\n" + lines.join(",\n") + "\n}\n");
+        console.log("Wrote %d valid skin tone estimates from %d reference photos", tones.length, files.length);
+        return;
+      }
       const { estimateFaceMeasurements } = await import(pathToFileURL(measurementModule));
       const measure = ({ positions, width, height }) => {
         const result = estimateFaceMeasurements({ positions }, { width, height });
