@@ -30,10 +30,14 @@ canvas { display: block; width: 100%; max-height: 440px; object-fit: contain; }
 button { font: inherit; font-weight: 700; border: 1px solid transparent; border-radius: .55rem; background: var(--accent); color: #132113; padding: .6rem 1rem; cursor: pointer; }
 .secondary { background: transparent; color: var(--accent); border-color: var(--line); }
 button:hover { filter: brightness(1.13); }
+button:disabled { opacity: .58; cursor: default; }
 :focus-visible { outline: 2px solid white; outline-offset: 3px; }
 .actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1rem; }
 #status { margin: .65rem 0 0; }
 #status:empty { display: none; }
+.photo-navigation { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; margin-top: .75rem; }
+.photo-navigation select { margin-left: 0; }
+.photo-navigation button { font-size: .85rem; padding: .35rem .65rem; }
 ol { padding-left: 1.6rem; margin: 0 0 1.5rem; }
 li { padding: .45rem .25rem; border-bottom: 1px solid var(--line); }
 li:first-child { color: var(--accent); font-weight: 700; }

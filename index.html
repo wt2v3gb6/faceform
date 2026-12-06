@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Primerjaj selfie z referenčnimi obrazi.">
   <title>Faceform · Primerjava obrazov</title>
-  <link rel="stylesheet" href="./style.css?v=nose">
+  <link rel="stylesheet" href="./style.css?v=photos">
   <script defer src="https://cdn.jsdelivr.net/gh/sidstuff/phenotypes@2bcde916dcf854d2606959c745a9d13a1055ee43/face-api.min.js"></script>
-  <script type="module" src="./app.mjs?v=proportions"></script>
+  <script type="module" src="./app.mjs?v=photos"></script>
 </head>
 <body>
   <main>
@@ -17,7 +17,7 @@
     </header>
     <section class="intro">
       <h1>Poišči najbolj<br><em>podoben obraz.</em></h1>
-      <p>Izberi selfie z enim obrazom. Faceform oceni skupino <code>f</code> ali <code>m</code> in prikaže najbolj podobne referenčne obraze.</p>
+      <p>Izberi enega do tri selfije iste osebe. Faceform združi meritve in prikaže najbolj podobne referenčne obraze.</p>
     </section>
     <div class="workspace">
       <section class="panel">
@@ -30,12 +30,19 @@
             <button type="button" id="choose">Izberi fotografijo</button>
           </div>
         </div>
-        <input id="photo" type="file" accept="image/*" hidden>
+        <input id="photo" type="file" accept="image/*" multiple hidden>
         <div class="actions">
-          <button type="button" id="replace" hidden>Izberi drugo fotografijo</button>
+          <button type="button" id="replace" hidden>Zamenjaj fotografije</button>
+          <button type="button" class="secondary" id="add" hidden>Dodaj fotografije</button>
           <button type="button" class="secondary" id="example">Preizkusi primer</button>
         </div>
         <p id="status" role="status" aria-live="polite"></p>
+        <p id="photo-count" class="note" hidden></p>
+        <div id="photo-navigation" class="photo-navigation" hidden>
+          <label for="preview-photo">Predogled</label>
+          <select id="preview-photo"></select>
+          <button id="first-only" type="button" class="secondary">Uporabi samo prvi posnetek</button>
+        </div>
         <fieldset id="nose-controls" class="analysis-fields" hidden>
           <legend>Mere in oblika nosu</legend>
           <p id="nose-estimate" class="note"></p>
@@ -45,8 +52,8 @@
               <div><dt>Dolžina glede na razdaljo do brade</dt><dd id="nose-relative-length"></dd></div>
               <div><dt>Širina glede na dolžino nosu</dt><dd id="nose-width-length"></dd></div>
             </dl>
-            <label class="nose-toggle"><input type="checkbox" id="show-nose-guides" checked> Prikaži merilni črti na fotografiji</label>
           </div>
+          <label id="nose-guide-toggle" class="nose-toggle"><input type="checkbox" id="show-nose-guides" checked> Prikaži merilni črti na fotografiji</label>
           <div id="nose-traits">
             <div class="trait-fields">
               <label for="noseWidth">Relativna širina nosu</label>
