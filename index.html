@@ -10,7 +10,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./style.css?v=map-only">
   <script defer src="https://cdn.jsdelivr.net/gh/sidstuff/phenotypes@2bcde916dcf854d2606959c745a9d13a1055ee43/face-api.min.js"></script>
-  <script type="module" src="./app.mjs?v=jaw-angles"></script>
+  <script type="module" src="./app.mjs?v=area-ranking"></script>
 </head>
 <body>
   <main class="shell">
@@ -145,6 +145,8 @@
         </div>
         <p id="empty" class="note">Rezultati se prikažejo po analizi fotografije.</p>
         <div id="results" hidden>
+          <p class="note">Odstotki prikazujejo oceno ujemanja z referenčnimi slikami.</p>
+          <p id="close-matches" class="note" hidden></p>
           <ol id="matches" aria-label="Razvrščeni zadetki"></ol>
           <button type="button" class="secondary" id="more" hidden>Prikaži več zadetkov</button>
           <details id="score-details" class="score-details">

@@ -1,7 +1,7 @@
-import { normalize, parseReferences, rank } from "./matching.mjs?v=jaw-angles";
+import { normalize, parseReferences, rank } from "./matching.mjs?v=area-ranking";
 import { estimatePhotoTraits } from "./photo-traits.mjs";
 import { estimateFaceMeasurements } from "./face-measurements.mjs";
-import { combinePhotos } from "./photo-consensus.mjs?v=jaw-angles";
+import { combinePhotos } from "./photo-consensus.mjs?v=area-ranking";
 import { setupRegionPicker } from "./region-map.mjs?v=map-only";
 import { combineSkinTones, estimateSkinTone, skinToneBand, skinToneBands } from "./skin-tone.mjs";
 import { drawFaceMarkers } from "./face-markers.mjs?v=jaw-angles";
@@ -14,6 +14,7 @@ const source = "https://cdn.jsdelivr.net/gh/sidstuff/phenotypes@2bcde916dcf854d2
 const pageSize = 20;
 const number = new Intl.NumberFormat("sl", { maximumFractionDigits: 2, minimumFractionDigits: 2 });
 const percent = new Intl.NumberFormat("sl", { style: "percent", maximumFractionDigits: 1 });
+const closeMatchGap = 1;
 const groupNames = { f: "ženska", m: "moška" };
 const maxPhotos = 3;
 const photoSlots = Array.from(document.querySelectorAll("[data-photo-slot]"));
@@ -150,7 +151,7 @@ function updatePhotoSlots(shots) {
   }
 }
 
-function appendMatches() {
+function appendMatches(closeMatch = false) {
   const fragment = document.createDocumentFragment();
   for (const [index, match] of matches.slice(shown, shown + pageSize).entries()) {
     const position = shown + index + 1;
@@ -175,7 +176,7 @@ function appendMatches() {
     if (featured) {
       const label = document.createElement("span");
       label.className = "match-eyebrow";
-      label.textContent = "Najboljše ujemanje";
+      label.textContent = closeMatch ? "Med najbližjimi zadetki" : "Najvišja ocena podobnosti";
       details.append(label);
     }
     const description = document.createElement("a");
@@ -274,6 +275,13 @@ function showGroup() {
   matches = rank(query, index, referenceGroup, traits, observed, {
     region, locations, measurements, referenceMeasurements, skinTone, referenceSkin, outline, referenceOutlines,
   });
+  const gap = matches.length > 1 ? matches[0].similarity - matches[1].similarity : Infinity;
+  const closeMatch = gap <= closeMatchGap;
+  const closeMatches = $("close-matches");
+  closeMatches.hidden = !closeMatch;
+  closeMatches.textContent = !closeMatch ? "" : gap < 0.005
+    ? "Prva dva zadetka imata praktično enako oceno."
+    : "Prva dva zadetka sta si po oceni blizu. Razlika je " + number.format(gap) + " točke.";
   showProportions(analysis);
   $("outline-comparison").textContent = referenceOutlines
     ? outline ? "Upoštevan je obris z najjasnejšega posnetka od spredaj, vključno s širino čela, položajem in kotoma čeljusti."
@@ -286,7 +294,7 @@ function showGroup() {
     Math.round(angles[0]) + "° levo in " + Math.round(angles[1]) + "° desno.";
   $("location-comparison").hidden = !region;
   $("location-comparison").textContent = locations
-    ? "Upoštevana je bližina izbranega območja."
+    ? "Bližina ročno označenega območja prispeva do dveh točk k oceni podobnosti."
     : "Podatki o območjih trenutno niso dosegljivi.";
   const compared = matches.filter(match => match.comparisons.length).length;
   let summary = "Za primerjavo z opisi izberi vsaj eno vidno lastnost.";
@@ -300,7 +308,7 @@ function showGroup() {
   $("trait-status").textContent = summary;
   shown = 0;
   $("matches").replaceChildren();
-  appendMatches();
+  appendMatches(closeMatch);
   $("results-title").closest(".results-panel").scrollTop = 0;
 }
 
@@ -522,7 +530,7 @@ for (const field of Object.keys(traitLabels)) {
     showGroup();
   });
 }
-$("more").addEventListener("click", appendMatches);
+$("more").addEventListener("click", () => appendMatches());
 skinSelect.addEventListener("change", showGroup);
 const workflowLinks = Array.from(document.querySelectorAll(".workflow a"));
 function syncWorkflow() {

@@ -84,7 +84,8 @@ function areaBoost(region, locations, score) {
     nearest = Math.min(nearest, 12742 * Math.asin(Math.sqrt(Math.min(1, a))));
   }
   const proximity = Math.max(0, 1 - nearest / 4000);
-  return Math.min(2, (100 - score) * 0.1) * proximity ** 2;
+  // Keep the small area preference effective for closely ranked high scores.
+  return Math.min(2, (100 - score) / 2) * proximity ** 2;
 }
 
 function compareSkinTone(query, reference) {
