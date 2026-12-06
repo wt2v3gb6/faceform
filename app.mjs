@@ -4,6 +4,7 @@ import { estimateFaceMeasurements } from "./face-measurements.mjs";
 import { combinePhotos } from "./photo-consensus.mjs?v=skin";
 import { setupRegionPicker } from "./region-map.mjs";
 import { combineSkinTones, estimateSkinTone, skinToneBand, skinToneBands } from "./skin-tone.mjs";
+import { drawFaceMarkers } from "./face-markers.mjs";
 
 const $ = id => document.getElementById(id);
 const canvas = $("preview");
@@ -19,6 +20,8 @@ const groupButtons = Array.from($("group").querySelectorAll("[data-reference-gro
 const dropZone = $("preview-drop");
 const photoInput = $("photo");
 const previewAction = $("preview-action");
+const faceMarkers = $("face-markers");
+const markerToggle = $("show-face-markers");
 const status = $("status");
 const skinSelect = $("skinTone");
 skinSelect.append(...skinToneBands.map(band => new Option(band.label, band.value)));
@@ -109,6 +112,10 @@ function renderPreview() {
   canvas.width = shot.canvas.width;
   canvas.height = shot.canvas.height;
   context.drawImage(shot.canvas, 0, 0);
+  faceMarkers.width = canvas.width;
+  faceMarkers.height = canvas.height;
+  drawFaceMarkers(faceMarkers, shot.landmarks);
+  $("marker-controls").hidden = false;
   for (const slot of photoSlots) {
     const index = Number(slot.dataset.photoSlot);
     if (analysis.shots[index]) slot.setAttribute("aria-pressed", String(index === previewIndex));
@@ -302,6 +309,7 @@ async function inspectPhoto(photo, api, existing, withTraits) {
     shot: {
       canvas: photo,
       descriptor: face.descriptor,
+      landmarks: face.landmarks.positions,
       query: normalize(face.descriptor),
       maleProbability: face.gender === "male" ? face.genderProbability : 1 - face.genderProbability,
       eyeColor: withTraits ? estimatePhotoTraits(photo, face.landmarks).eyeColor : undefined,
@@ -425,6 +433,10 @@ function pickPhoto(mode) {
 }
 $("choose").addEventListener("click", () => pickPhoto("replace"));
 previewAction.addEventListener("click", () => pickPhoto("current"));
+markerToggle.addEventListener("change", () => {
+  faceMarkers.hidden = !markerToggle.checked;
+  $("marker-key").hidden = !markerToggle.checked;
+});
 photoInput.addEventListener("change", () => {
   const files = Array.from(photoInput.files);
   const mode = selectionMode;

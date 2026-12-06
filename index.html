@@ -8,9 +8,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./style.css?v=preview">
+  <link rel="stylesheet" href="./style.css?v=markers">
   <script defer src="https://cdn.jsdelivr.net/gh/sidstuff/phenotypes@2bcde916dcf854d2606959c745a9d13a1055ee43/face-api.min.js"></script>
-  <script type="module" src="./app.mjs?v=preview"></script>
+  <script type="module" src="./app.mjs?v=markers"></script>
 </head>
 <body>
   <main class="shell">
@@ -37,11 +37,20 @@
           <div class="preview" id="preview-drop">
             <button type="button" id="preview-action" aria-label="Izberi drugo fotografijo" title="Klikni za izbiro nove fotografije" hidden>
               <canvas id="preview" width="600" height="450" aria-hidden="true"></canvas>
+              <canvas id="face-markers" aria-hidden="true"></canvas>
             </button>
             <div class="placeholder" id="placeholder">
               <p>Povleci selfie sem</p>
               <button type="button" class="primary" id="choose">Izberi fotografijo</button>
             </div>
+          </div>
+          <div class="marker-controls" id="marker-controls" hidden>
+            <label><input id="show-face-markers" type="checkbox" checked> Prikaži označbe obraza</label>
+            <ul class="marker-key" id="marker-key" aria-label="Označbe na obrazu">
+              <li class="marker-cheeks">Ličnice (približno)</li>
+              <li class="marker-jaw">Čeljust in brada</li>
+              <li class="marker-forehead">Čelo in zgornji obris (približno)</li>
+            </ul>
           </div>
           <input id="photo" type="file" accept="image/*" multiple hidden>
           <div class="shot-grid" aria-label="Posnetki">
