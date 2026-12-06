@@ -1,4 +1,5 @@
 import { normalize, parseReferences, rank } from "./matching.mjs";
+import { estimatePhotoTraits } from "./photo-traits.mjs";
 
 const $ = id => document.getElementById(id);
 const canvas = $("preview");
@@ -7,6 +8,11 @@ const source = "https://cdn.jsdelivr.net/gh/sidstuff/phenotypes@2bcde916dcf854d2
 const pageSize = 20;
 const number = new Intl.NumberFormat("sl", { maximumFractionDigits: 2, minimumFractionDigits: 2 });
 const groupNames = { f: "ženska", m: "moška" };
+const traitLabels = {
+  eyeColor: "barva oči",
+  hairTexture: "tekstura las",
+  hairColor: "barva las",
+};
 let resources;
 let currentRequest = 0;
 let analysis;
@@ -23,14 +29,19 @@ function loadResources() {
       if (!response.ok) throw new Error("Could not load references");
       return parseReferences(await response.json());
     })();
-    const [index] = await Promise.all([
+    const descriptions = fetch("./traits.json").then(response => {
+      if (!response.ok) throw new Error("Could not load description traits");
+      return response.json();
+    }).catch(() => undefined);
+    const [index, traits] = await Promise.all([
       references,
+      descriptions,
       api.nets.ssdMobilenetv1.loadFromUri(models),
       api.nets.faceLandmark68Net.loadFromUri(models),
       api.nets.faceRecognitionNet.loadFromUri(models),
       api.nets.ageGenderNet.loadFromUri(models),
     ]);
-    return { api, index };
+    return { api, index, traits };
   })().catch(error => {
     resources = undefined;
     throw error;
@@ -48,12 +59,31 @@ function appendMatches() {
     image.loading = "lazy";
     image.width = 52;
     image.height = 65;
-    const label = document.createElement("span");
-    label.className = "match-name";
-    label.textContent = match.name;
+    const details = document.createElement("div");
+    details.className = "match-details";
+    const description = document.createElement("a");
+    const section = match.path.startsWith("basic/") ? "basic/" : "p/";
+    description.href = "https://phenotypes.net/" + section + encodeURIComponent(match.name);
+    description.target = "_blank";
+    description.rel = "noopener noreferrer";
+    description.textContent = match.name;
+    details.append(description);
+    if (match.comparisons.length) {
+      const compared = document.createElement("small");
+      compared.className = "match-comparisons";
+      const labels = agrees => match.comparisons.filter(item => item.agrees === agrees)
+        .map(item => traitLabels[item.trait]).join(", ");
+      const agreed = labels(true);
+      const differed = labels(false);
+      compared.textContent = [
+        agreed && "Ujemanje: " + agreed,
+        differed && "Razlika: " + differed,
+      ].filter(Boolean).join(" · ");
+      details.append(compared);
+    }
     const score = document.createElement("strong");
     score.textContent = number.format(match.similarity) + " %";
-    row.append(image, label, score);
+    row.append(image, details, score);
     fragment.append(row);
   }
   $("matches").append(fragment);
@@ -64,7 +94,18 @@ function appendMatches() {
 
 function showGroup() {
   if (!analysis) return;
-  matches = rank(analysis.query, analysis.index, $("group").value);
+  const observed = Object.fromEntries(Object.keys(traitLabels).map(trait => [trait, $(trait).value]));
+  matches = rank(analysis.query, analysis.index, $("group").value, analysis.traits, observed);
+  const compared = matches.filter(match => match.comparisons.length).length;
+  let summary = "Za primerjavo z opisi izberi vsaj eno vidno lastnost.";
+  if (!analysis.traits) {
+    summary = "Opisi trenutno niso dosegljivi. Prikazana je podobnost obraza.";
+  } else if (compared) {
+    summary = "Primerjava z opisom pri " + compared + " od " + matches.length + " zadetkov.";
+  } else if (Object.values(observed).some(Boolean)) {
+    summary = "Za izbrane lastnosti v opisih ni podatkov.";
+  }
+  $("trait-status").textContent = summary;
   shown = 0;
   $("matches").replaceChildren();
   appendMatches();
@@ -76,6 +117,7 @@ async function analyze(url, example = false) {
   $("placeholder").hidden = true;
   $("replace").hidden = false;
   $("results").hidden = true;
+  $("trait-controls").hidden = true;
   $("empty").hidden = false;
   $("matches").replaceChildren();
   $("status").textContent = "Odpiram fotografijo …";
@@ -95,7 +137,7 @@ async function analyze(url, example = false) {
 
     failure = "Modelov ali referenc ni bilo mogoče naložiti. Osveži stran in poskusi znova.";
     $("status").textContent = "Nalagam modele in reference …";
-    const { api, index } = await loadResources();
+    const { api, index, traits } = await loadResources();
     if (request !== currentRequest) return;
     failure = "Analiza fotografije ni uspela. Poskusi z drugo fotografijo.";
     $("status").textContent = "Primerjam obraz …";
@@ -110,9 +152,22 @@ async function analyze(url, example = false) {
 
     const face = faces[0];
     const group = face.gender === "female" ? "f" : "m";
-    analysis = { query: normalize(face.descriptor), index };
+    analysis = { query: normalize(face.descriptor), index, traits };
     $("group").value = group;
     $("estimate").textContent = "Ocenjena skupina: " + group + " – " + groupNames[group] + ".";
+    for (const trait of Object.keys(traitLabels)) $(trait).value = "";
+    if (traits) {
+      const detected = estimatePhotoTraits(canvas, face.landmarks);
+      for (const trait of Object.keys(traitLabels)) {
+        const value = detected[trait];
+        if (value) $(trait).value = value;
+      }
+      const eyeColor = $("eyeColor");
+      $("eye-estimate").textContent = eyeColor.value
+        ? "Ocena barve oči s slike: " + eyeColor.selectedOptions[0].textContent.toLowerCase() + ". Po potrebi jo popravi."
+        : "Samodejna ocena barve oči ni na voljo. Izbereš jo lahko spodaj.";
+      $("trait-controls").hidden = false;
+    }
     showGroup();
     $("results").hidden = false;
     $("empty").hidden = true;
@@ -134,4 +189,5 @@ $("photo").addEventListener("change", event => {
 });
 $("example").addEventListener("click", () => void analyze(source + "faces/aetidf.jpg", true));
 $("group").addEventListener("change", showGroup);
+for (const trait of Object.keys(traitLabels)) $(trait).addEventListener("change", showGroup);
 $("more").addEventListener("click", appendMatches);

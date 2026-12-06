@@ -4,4 +4,8 @@
 
 Faceform primerja selfie z 492 referenčnimi slikami iz projekta [sidstuff/phenotypes](https://github.com/sidstuff/phenotypes). Model najprej oceni skupino f ali m. Izbiro lahko uporabnik popravi. Zadetki so razvrščeni po kosinusni podobnosti obraznih vektorjev. Fotografije uporabnikov ostanejo v brskalniku.
 
+Vrstni red dopolnijo strukturirane lastnosti iz [opisov Human Phenotypes](https://phenotypes.net/about). Barvo oči lahko program predlaga, če je vzorec obeh šarenic dovolj jasen. Barvo in teksturo las lahko izbere uporabnik. Ujemanje z opisom lahko doda do 8 odstotnih točk za oči, 8 za teksturo las in 4 za barvo las. Razlika odvzame toliko točk. Kadar opis dopušča več vrednosti, je bonus manjši. Lastnosti brez podatka nimajo vpliva na oceno.
+
 Za lokalni zagon uporabi `npx serve .`.
+
+Za osvežitev podatkov iz opisov zaženi `python scripts/build-traits.py`.

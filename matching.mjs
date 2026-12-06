@@ -15,9 +15,29 @@ export function parseReferences(rows) {
   });
 }
 
-export function rank(query, references, group) {
+const traitWeights = { eyeColor: 8, hairTexture: 8, hairColor: 4 };
+
+function compareTraits(description, observed) {
+  const comparisons = [];
+  let adjustment = 0;
+  for (const [trait, weight] of Object.entries(traitWeights)) {
+    const expected = description?.[trait];
+    if (!expected?.length || !observed[trait]) continue;
+
+    const agrees = expected.includes(observed[trait]);
+    adjustment += agrees ? weight / Math.sqrt(expected.length) : -weight;
+    comparisons.push({ trait, agrees });
+  }
+  return { adjustment, comparisons };
+}
+
+export function rank(query, references, group, descriptions = {}, observed = {}) {
   return references.filter(reference => reference.group === group).map(reference => {
     const cosine = query.reduce((sum, value, i) => sum + value * reference.vector[i], 0);
-    return { ...reference, similarity: Math.min(100, Math.max(0, cosine * 100)), cosine };
-  }).sort((a, b) => b.cosine - a.cosine);
+    const description = descriptions[reference.path.slice(0, -5)];
+    const { adjustment, comparisons } = compareTraits(description, observed);
+    const score = cosine * 100 + adjustment;
+    const similarity = Math.min(100, Math.max(0, score));
+    return { ...reference, similarity, score, cosine, comparisons };
+  }).sort((a, b) => b.score - a.score || b.cosine - a.cosine);
 }

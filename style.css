@@ -18,7 +18,7 @@ header span, p { color: var(--muted); }
 h1 { margin: 0; font: 400 clamp(3rem, 7vw, 6rem)/.95 Georgia, serif; letter-spacing: -.06em; }
 h1 em { color: var(--accent); }
 .intro p { max-width: 32rem; margin: 1.4rem 0 0; }
-.workspace { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; padding-bottom: 2rem; }
+.workspace { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 1rem; padding-bottom: 2rem; }
 .panel { background: #1a211e; border: 1px solid var(--line); border-radius: 1rem; padding: clamp(1rem, 3vw, 1.75rem); }
 h2, h3 { margin: 0 0 1rem; line-height: 1.2; }
 h3 { font-size: 1rem; }
@@ -36,17 +36,19 @@ button:hover { filter: brightness(1.13); }
 ol { padding-left: 1.6rem; margin: 0 0 1.5rem; }
 li { padding: .45rem .25rem; border-bottom: 1px solid var(--line); }
 li:first-child { color: var(--accent); font-weight: 700; }
-li span, dd { float: right; font-variant-numeric: tabular-nums; }
-dl { margin: 0; }
-dl div { display: flex; justify-content: space-between; gap: 1rem; padding: .3rem 0; }
-dd { margin: 0; }
 .note { font-size: .85rem; margin-bottom: 0; }
 @media (max-width: 720px) { .workspace { grid-template-columns: 1fr; } }
 #matches { padding-left: 0; margin-top: 1.25rem; }
 #matches li { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: .75rem; }
 #matches img { display: block; border-radius: .35rem; object-fit: cover; background: #131916; }
 #matches strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.match-name { overflow-wrap: anywhere; }
+.match-details { min-width: 0; overflow-wrap: anywhere; }
+.match-details a { color: inherit; text-decoration-color: var(--muted); text-underline-offset: .15em; }
+.match-comparisons { display: block; color: var(--muted); font-size: .8rem; font-weight: 400; }
 select { font: inherit; margin-left: .4rem; border: 1px solid var(--line); border-radius: .4rem; padding: .3rem; }
-footer { margin-bottom: 1.5rem; }
+#trait-controls { min-inline-size: 0; margin: 1.25rem 0 0; padding: .75rem; border: 1px solid var(--line); border-radius: .55rem; }
+#trait-controls .note { margin: 0 0 .75rem; }
+.trait-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); gap: .55rem; align-items: center; }
+.trait-fields select { width: 100%; margin: 0; }
+footer { display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin-bottom: 1.5rem; }
 footer a { color: var(--muted); }

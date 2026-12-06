@@ -35,6 +35,38 @@
           <button type="button" class="secondary" id="example">Preizkusi primer</button>
         </div>
         <p id="status" role="status" aria-live="polite"></p>
+        <fieldset id="trait-controls" hidden>
+          <legend>Vidne lastnosti</legend>
+          <p id="eye-estimate" class="note"></p>
+          <p class="note">Izberi teksturo in barvo las, da ju vključimo v primerjavo.</p>
+          <div class="trait-fields">
+            <label for="eyeColor">Barva oči</label>
+            <select id="eyeColor">
+              <option value="">Ne upoštevaj</option>
+              <option value="brown">Rjave</option>
+              <option value="hazel">Lešnikove</option>
+              <option value="green">Zelene</option>
+              <option value="blue">Modre</option>
+              <option value="gray">Sive</option>
+            </select>
+            <label for="hairTexture">Tekstura las</label>
+            <select id="hairTexture">
+              <option value="">Ne upoštevaj</option>
+              <option value="straight">Ravni</option>
+              <option value="wavy">Valoviti</option>
+              <option value="curly">Kodrasti</option>
+              <option value="coily">Tesno skodrani</option>
+            </select>
+            <label for="hairColor">Barva las</label>
+            <select id="hairColor">
+              <option value="">Ne upoštevaj</option>
+              <option value="black">Črni</option>
+              <option value="brown">Rjavi</option>
+              <option value="blond">Svetli</option>
+              <option value="red">Rdeči</option>
+            </select>
+          </div>
+        </fieldset>
       </section>
       <section class="panel" aria-labelledby="results-title">
         <h2 id="results-title">Najbolj podobni obrazi</h2>
@@ -46,13 +78,17 @@
             <option value="f">f – ženska</option>
             <option value="m">m – moška</option>
           </select>
-          <p class="note">Odstotek izraža vizualno podobnost posamezni referenci. Izbira skupine po fotografiji je ocena. Rezultati ne določajo porekla.</p>
+          <p class="note">Ocena upošteva podobnost obraza in vidne lastnosti, ki jih lahko primerjamo z opisom. Rezultati ne določajo porekla.</p>
+          <p id="trait-status" class="note" role="status"></p>
           <ol id="matches"></ol>
           <button type="button" class="secondary" id="more" hidden>Prikaži več zadetkov</button>
         </div>
       </section>
     </div>
-    <footer><a href="https://github.com/sidstuff/phenotypes">Vir referenčnih podatkov in modelov</a></footer>
+    <footer>
+      <a href="https://github.com/sidstuff/phenotypes">Referenčne slike in modeli</a>
+      <a href="https://phenotypes.net/about">Vir opisov lastnosti</a>
+    </footer>
   </main>
 </body>
 </html>
