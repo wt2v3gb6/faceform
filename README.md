@@ -6,6 +6,8 @@ Faceform primerja selfie z 492 referenčnimi slikami iz projekta [sidstuff/pheno
 
 Uporabnik lahko izbere do tri posnetke iste osebe. Program združi obrazne vektorje iz vseh sprejetih posnetkov. Posnetke s preveč različnimi obraznimi vektorji zazna s privzetim pragom razdalje iz face-api.js.
 
+Razmik oči, relativno širino lic in zoženje čeljusti program primerja z enakimi razmerji iz referenčnih slik. Za mere izbere najprimernejši posnetek glede na velikost in simetrijo zaznanega obraza ter ostrino. Če je obraz premajhen, odrezan ali preveč obrnjen, je vpliv mer pri tem posnetku izpuščen.
+
 Vrstni red dopolnijo strukturirane lastnosti iz [opisov Human Phenotypes](https://phenotypes.net/about). Barvo oči lahko program predlaga, če je vzorec obeh šarenic dovolj jasen. Barvo in teksturo las lahko izbere uporabnik. Kadar opis dopušča več vrednosti, je vpliv ujemanja manjši. Lastnosti brez podatka nimajo vpliva na oceno.
 
 Širino, dolžino in obliko nosu uporabnik po želji izbere ročno. Program izbiro primerja z opisi referenc.
@@ -15,6 +17,8 @@ Približno območje lahko uporabnik označi na zemljevidu ali izbere s seznama. 
 Za lokalni zagon uporabi `npx serve .`.
 
 Za osvežitev podatkov iz opisov zaženi `python scripts/build-traits.py`.
+
+Za ponovni izračun proporcev referenčnih obrazov zaženi `node scripts/build-face-reference.cjs <razširjena-mapa-phenotypes-master>`. Skripta uporablja Playwright in Microsoft Edge.
 
 Za ponovni izračun geografskih celic uporabi `python scripts/build-geography.py <začasna-mapa>`. Skripta uporablja Pillow.
 

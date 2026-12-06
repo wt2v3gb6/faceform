@@ -1,6 +1,7 @@
-import { normalize, parseReferences, rank } from "./matching.mjs?v=region";
+import { normalize, parseReferences, rank } from "./matching.mjs?v=face";
 import { estimatePhotoTraits } from "./photo-traits.mjs";
-import { combinePhotos } from "./photo-consensus.mjs?v=region";
+import { estimateFaceMeasurements } from "./face-measurements.mjs";
+import { combinePhotos } from "./photo-consensus.mjs?v=face";
 import { setupRegionPicker } from "./region-map.mjs";
 
 const $ = id => document.getElementById(id);
@@ -9,6 +10,7 @@ const context = canvas.getContext("2d");
 const source = "https://cdn.jsdelivr.net/gh/sidstuff/phenotypes@2bcde916dcf854d2606959c745a9d13a1055ee43/";
 const pageSize = 20;
 const number = new Intl.NumberFormat("sl", { maximumFractionDigits: 2, minimumFractionDigits: 2 });
+const percent = new Intl.NumberFormat("sl", { style: "percent", maximumFractionDigits: 1 });
 const groupNames = { f: "ženska", m: "moška" };
 const maxPhotos = 3;
 const traitLabels = {
@@ -18,6 +20,11 @@ const traitLabels = {
   eyeColor: "barva oči",
   hairTexture: "tekstura las",
   hairColor: "barva las",
+};
+const proportionLabels = {
+  eyeSpacing: "razmik oči",
+  cheekRatio: "širina ličnic",
+  jawTaper: "zoženje čeljusti",
 };
 let resources;
 let processing = false;
@@ -46,16 +53,21 @@ function loadResources() {
       if (!response.ok) throw new Error("Could not load reference areas");
       return response.json();
     }).catch(() => undefined);
-    const [index, traits, locations] = await Promise.all([
+    const faceMeasures = fetch("./face-reference.json").then(response => {
+      if (!response.ok) throw new Error("Could not load reference face proportions");
+      return response.json();
+    }).catch(() => undefined);
+    const [index, traits, locations, referenceMeasurements] = await Promise.all([
       references,
       descriptions,
       geography,
+      faceMeasures,
       api.nets.ssdMobilenetv1.loadFromUri(models),
       api.nets.faceLandmark68Net.loadFromUri(models),
       api.nets.faceRecognitionNet.loadFromUri(models),
       api.nets.ageGenderNet.loadFromUri(models),
     ]);
-    return { api, index, traits, locations };
+    return { api, index, traits, locations, referenceMeasurements };
   })().catch(error => {
     resources = undefined;
     throw error;
@@ -63,6 +75,20 @@ function loadResources() {
   return resources;
 }
 
+function showProportions({ measurements, referenceMeasurements }) {
+  const summary = $("face-proportions");
+  summary.hidden = false;
+  if (!referenceMeasurements) {
+    summary.textContent = "Referenčne mere obraza trenutno niso dosegljive.";
+  } else if (!measurements) {
+    summary.textContent = "Za primerjavo proporcev izberi jasen posnetek od spredaj.";
+  } else {
+    const { eyeSpacing, cheekRatio, jawTaper } = measurements;
+    summary.textContent = "Mere s fotografije · razmik oči " + percent.format(eyeSpacing)
+      + " širine lic · širina lic " + percent.format(cheekRatio)
+      + " razdalje od oči do brade · širina spodnje čeljusti " + percent.format(jawTaper) + " širine lic.";
+  }
+}
 function comparisonLabel({ trait, expected }) {
   if (!trait.startsWith("nose")) return traitLabels[trait];
   const options = Array.from($(trait).options);
@@ -97,6 +123,18 @@ function appendMatches() {
     description.rel = "noopener noreferrer";
     description.textContent = match.name;
     details.append(description);
+    const similarProportions = match.proportions.filter(item => item.agreement >= 0.8);
+    const differentProportions = match.proportions.filter(item => item.agreement <= 0.3);
+    if (similarProportions.length || differentProportions.length) {
+      const proportions = document.createElement("small");
+      proportions.className = "match-comparisons";
+      const labels = items => items.map(item => proportionLabels[item.trait]).join(", ");
+      proportions.textContent = [
+        similarProportions.length && "Podobne mere – " + labels(similarProportions),
+        differentProportions.length && "Odstopajo – " + labels(differentProportions),
+      ].filter(Boolean).join(" · ");
+      details.append(proportions);
+    }
     if (match.regionBonus >= 0.005) {
       const location = document.createElement("small");
       location.className = "match-comparisons";
@@ -129,9 +167,12 @@ function appendMatches() {
 
 function showGroup() {
   if (!analysis) return;
-  const { query, index, traits, locations } = analysis;
+  const { query, index, traits, locations, measurements, referenceMeasurements } = analysis;
   const observed = Object.fromEntries(Object.keys(traitLabels).map(trait => [trait, $(trait).value]));
-  matches = rank(query, index, $("group").value, traits, observed, { region, locations });
+  matches = rank(query, index, $("group").value, traits, observed, {
+    region, locations, measurements, referenceMeasurements,
+  });
+  showProportions(analysis);
   $("location-comparison").hidden = !region;
   $("location-comparison").textContent = locations
     ? "Upoštevana je bližina izbranega območja."
@@ -188,17 +229,18 @@ async function inspectPhoto(photo, api, existing, withTraits) {
       query: normalize(face.descriptor),
       maleProbability: face.gender === "male" ? face.genderProbability : 1 - face.genderProbability,
       eyeColor: withTraits ? estimatePhotoTraits(photo, face.landmarks).eyeColor : undefined,
+      measurements: estimateFaceMeasurements(face.landmarks, photo),
     },
   };
 }
 
-function presentAnalysis(shots, { index, traits, locations }, keepSettings) {
+function presentAnalysis(shots, { index, traits, locations, referenceMeasurements }, keepSettings) {
   const preview = keepSettings ? Number($("preview-photo").value) : 0;
   if (!keepSettings) {
     overrides.clear();
     for (const trait of Object.keys(traitLabels)) $(trait).value = "";
   }
-  analysis = { shots, index, traits, locations, ...combinePhotos(shots) };
+  analysis = { shots, index, traits, locations, referenceMeasurements, ...combinePhotos(shots) };
   const { group, eyeColor } = analysis;
   if (!overrides.has("group")) $("group").value = group;
   $("estimate").textContent = "Ocenjena skupina " + group + " – " + groupNames[group] + ".";

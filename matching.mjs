@@ -27,6 +27,38 @@ const noseScales = {
   noseWidth: ["narrow", "medium", "wide"],
   noseLength: ["short", "medium", "long"],
 };
+const proportionScales = {
+  eyeSpacing: { tolerance: 0.035, points: 1.5 },
+  cheekRatio: { tolerance: 0.10, points: 2 },
+  jawTaper: { tolerance: 0.025, points: 0.75 },
+};
+
+function compareProportions(query, reference) {
+  if (!query || !reference) return { comparisons: [], bonus: 0, penalty: 0 };
+  const weight = Math.min(query.quality, reference.quality);
+  if (!(weight > 0)) return { comparisons: [], bonus: 0, penalty: 0 };
+
+  const comparisons = [];
+  let bonus = 0;
+  let penalty = 0;
+  for (const [trait, { tolerance, points }] of Object.entries(proportionScales)) {
+    const observed = query[trait];
+    const expected = reference[trait];
+    if (!(observed > 0 && expected > 0)) continue;
+    const error = Math.log(expected / observed) / tolerance;
+    const agreement = Math.exp(-0.5 * error * error);
+    // A close measurement is a small positive signal. A large difference
+    // is a small penalty, reduced when either face is less clearly visible.
+    const adjustment = points * weight * (agreement >= 0.6
+      ? (agreement - 0.6) / 0.4
+      : (agreement - 0.6) / 0.6);
+    bonus += Math.max(0, adjustment);
+    penalty += Math.max(0, -adjustment);
+    comparisons.push({ trait, agreement });
+  }
+  return { comparisons, bonus, penalty };
+}
+
 function compareTraits(description, observed) {
   const comparisons = [];
   let bonus = 0;
@@ -70,17 +102,19 @@ function areaBoost(region, locations, score) {
 }
 
 export function rank(query, references, group, descriptions = {}, observed = {}, options = {}) {
-  const { region, locations } = options;
+  const { region, locations, measurements, referenceMeasurements } = options;
   return references.filter(reference => reference.group === group).map(reference => {
     const cosine = query.reduce((sum, value, i) => sum + value * reference.vector[i], 0);
     const key = reference.path.slice(0, -5);
     const { bonus, penalty, comparisons } = compareTraits(descriptions[key], observed);
+    const shape = compareProportions(measurements, referenceMeasurements?.[reference.path]);
+    const positive = bonus + shape.bonus;
     const base = Math.min(100, Math.max(0, cosine * 100));
     const remaining = 100 - base;
-    const boost = bonus > 0 ? remaining * bonus / (remaining + bonus) : 0;
-    const appearance = (base + boost) * (1 - penalty / 100);
+    const boost = positive > 0 ? remaining * positive / (remaining + positive) : 0;
+    const appearance = (base + boost) * (1 - (penalty + shape.penalty) / 100);
     const regionBonus = areaBoost(region, locations?.[key], appearance);
     const score = appearance + regionBonus;
-    return { ...reference, similarity: score, score, cosine, comparisons, regionBonus };
+    return { ...reference, similarity: score, score, cosine, comparisons, proportions: shape.comparisons, regionBonus };
   }).sort((a, b) => b.score - a.score || b.cosine - a.cosine);
 }

@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Primerjaj selfie z referenčnimi obrazi.">
   <title>Faceform · Primerjava obrazov</title>
-  <link rel="stylesheet" href="./style.css?v=region">
+  <link rel="stylesheet" href="./style.css?v=face-shape">
   <script defer src="https://cdn.jsdelivr.net/gh/sidstuff/phenotypes@2bcde916dcf854d2606959c745a9d13a1055ee43/face-api.min.js"></script>
-  <script type="module" src="./app.mjs?v=region"></script>
+  <script type="module" src="./app.mjs?v=face-shape"></script>
 </head>
 <body>
   <main>
@@ -20,8 +20,11 @@
       <p>Izberi enega do tri selfije iste osebe. Faceform združi podatke s posnetkov in prikaže najbolj podobne referenčne obraze.</p>
     </section>
     <div class="workspace">
-      <section class="panel">
-        <h2>Selfie</h2>
+      <section class="panel selfie-panel">
+        <div class="selfie-heading">
+          <h2>Selfie</h2>
+          <a class="region-jump" href="#region-area">Izberi območje na zemljevidu</a>
+        </div>
         <div class="preview">
           <canvas id="preview" width="600" height="460" aria-label="Izbrana fotografija"></canvas>
           <div class="placeholder" id="placeholder">
@@ -42,37 +45,39 @@
           <select id="preview-photo"></select>
           <button id="first-only" type="button" class="secondary">Uporabi samo prvi posnetek</button>
         </div>
-        <fieldset class="analysis-fields">
-          <legend>Približno območje</legend>
-          <p class="note">Po želji označi, od kod si. Bližnje reference iz zgodovinskega atlasa lahko dobijo do 2 dodatni točki.</p>
-          <canvas id="region-map" width="960" height="387" role="img" aria-label="Zemljevid sveta za označitev območja. Območje lahko izbereš tudi na spodnjem seznamu." hidden></canvas>
-          <div class="region-actions">
-            <label for="region-preset">Izberi območje</label>
-            <select id="region-preset">
-              <option value="">Izberi na zemljevidu ali seznamu</option>
-              <option value="15,45">Slovenija in okolica</option>
-              <option value="15,50">Srednja Evropa</option>
-              <option value="25,45">Jugovzhodna Evropa</option>
-              <option value="30,55">Vzhodna Evropa</option>
-              <option value="0,50">Zahodna Evropa</option>
-              <option value="20,60">Severna Evropa</option>
-              <option value="15,30">Severna Afrika</option>
-              <option value="20,5">Srednja Afrika</option>
-              <option value="25,-25">Južna Afrika</option>
-              <option value="45,30">Bližnji vzhod</option>
-              <option value="70,45">Srednja Azija</option>
-              <option value="80,25">Južna Azija</option>
-              <option value="120,35">Vzhodna Azija</option>
-              <option value="110,10">Jugovzhodna Azija</option>
-              <option value="-100,45">Severna Amerika</option>
-              <option value="-90,15">Srednja Amerika</option>
-              <option value="-60,-15">Južna Amerika</option>
-              <option value="145,-20">Oceanija</option>
-            </select>
-            <button type="button" class="secondary" id="region-clear" hidden>Počisti</button>
-          </div>
-          <p class="note region-status" id="region-status" role="status">Območje ni izbrano.</p>
-        </fieldset>
+      </section>
+      <section id="region-area" class="panel region-panel" aria-labelledby="region-title" tabindex="-1">
+        <h2 id="region-title">Približno območje</h2>
+        <p class="note">Po želji označi, od kod si. Bližnje reference iz zgodovinskega atlasa lahko dobijo do 2 dodatni točki.</p>
+        <canvas id="region-map" width="960" height="387" role="img" aria-label="Zemljevid sveta za označitev območja. Območje lahko izbereš tudi na spodnjem seznamu." hidden></canvas>
+        <div class="region-actions">
+          <label for="region-preset">Izberi območje</label>
+          <select id="region-preset">
+            <option value="">Izberi na zemljevidu ali seznamu</option>
+            <option value="15,45">Slovenija in okolica</option>
+            <option value="15,50">Srednja Evropa</option>
+            <option value="25,45">Jugovzhodna Evropa</option>
+            <option value="30,55">Vzhodna Evropa</option>
+            <option value="0,50">Zahodna Evropa</option>
+            <option value="20,60">Severna Evropa</option>
+            <option value="15,30">Severna Afrika</option>
+            <option value="20,5">Srednja Afrika</option>
+            <option value="25,-25">Južna Afrika</option>
+            <option value="45,30">Bližnji vzhod</option>
+            <option value="70,45">Srednja Azija</option>
+            <option value="80,25">Južna Azija</option>
+            <option value="120,35">Vzhodna Azija</option>
+            <option value="110,10">Jugovzhodna Azija</option>
+            <option value="-100,45">Severna Amerika</option>
+            <option value="-90,15">Srednja Amerika</option>
+            <option value="-60,-15">Južna Amerika</option>
+            <option value="145,-20">Oceanija</option>
+          </select>
+          <button type="button" class="secondary" id="region-clear" hidden>Počisti</button>
+        </div>
+        <p class="note region-status" id="region-status" role="status">Območje ni izbrano.</p>
+      </section>
+      <div class="traits-panel">
         <fieldset id="nose-controls" class="analysis-fields" hidden>
           <legend>Lastnosti nosu</legend>
           <p class="note">Izberi lastnosti za primerjavo z opisi referenc.</p>
@@ -132,8 +137,8 @@
             </select>
           </div>
         </fieldset>
-      </section>
-      <section class="panel" aria-labelledby="results-title">
+      </div>
+      <section class="panel results-panel" aria-labelledby="results-title">
         <h2 id="results-title">Najbolj podobni obrazi</h2>
         <p id="empty">Tu bodo prikazani rezultati primerjave.</p>
         <div id="results" hidden>
@@ -146,6 +151,7 @@
           <p class="note">Ocena združuje podobnost obraza, izbrane lastnosti in bližino območja, če ga označiš. Rezultati ne določajo porekla.</p>
           <p id="location-comparison" class="note" role="status" hidden></p>
           <p id="trait-status" class="note" role="status"></p>
+          <p id="face-proportions" class="note" hidden></p>
           <ol id="matches"></ol>
           <button type="button" class="secondary" id="more" hidden>Prikaži več zadetkov</button>
         </div>

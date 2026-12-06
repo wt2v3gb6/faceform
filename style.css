@@ -18,10 +18,25 @@ header span, p { color: var(--muted); }
 h1 { margin: 0; font: 400 clamp(3rem, 7vw, 6rem)/.95 Georgia, serif; letter-spacing: -.06em; }
 h1 em { color: var(--accent); }
 .intro p { max-width: 32rem; margin: 1.4rem 0 0; }
-.workspace { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 1rem; padding-bottom: 2rem; }
+.workspace {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-areas: "selfie region" "selfie results" "traits results";
+  grid-template-rows: auto auto minmax(0, 1fr);
+  align-items: start;
+  gap: 1rem;
+  padding-bottom: 2rem;
+}
+.selfie-panel { grid-area: selfie; }
+.region-panel { grid-area: region; scroll-margin-top: 1rem; }
+.traits-panel { grid-area: traits; }
+.results-panel { grid-area: results; }
 .panel { background: #1a211e; border: 1px solid var(--line); border-radius: 1rem; padding: clamp(1rem, 3vw, 1.75rem); }
 h2, h3 { margin: 0 0 1rem; line-height: 1.2; }
 h3 { font-size: 1rem; }
+.selfie-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .35rem .75rem; margin-bottom: 1rem; }
+.selfie-heading h2 { margin: 0; }
+.region-jump { color: var(--accent); font-size: .9rem; }
 .preview { position: relative; display: grid; place-items: center; overflow: hidden; min-height: 235px; border: 1px dashed #516258; border-radius: .75rem; background: #131916; }
 canvas { display: block; width: 100%; max-height: 440px; object-fit: contain; }
 .placeholder { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; padding: 1rem; text-align: center; }
@@ -31,7 +46,7 @@ button { font: inherit; font-weight: 700; border: 1px solid transparent; border-
 button:hover { filter: brightness(1.13); }
 button:disabled { opacity: .58; cursor: default; }
 :focus-visible { outline: 2px solid white; outline-offset: 3px; }
-.actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1rem; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-top: 1rem; }
 #status { margin: .65rem 0 0; }
 #status:empty { display: none; }
 .photo-navigation { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; margin-top: .75rem; }
@@ -41,7 +56,13 @@ ol { padding-left: 1.6rem; margin: 0 0 1.5rem; }
 li { padding: .45rem .25rem; border-bottom: 1px solid var(--line); }
 li:first-child { color: var(--accent); font-weight: 700; }
 .note { font-size: .85rem; margin-bottom: 0; }
-@media (max-width: 720px) { .workspace { grid-template-columns: 1fr; } }
+@media (max-width: 720px) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "selfie" "region" "traits" "results";
+    grid-template-rows: auto;
+  }
+}
 #matches { padding-left: 0; margin-top: 1.25rem; }
 #matches li { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: .75rem; }
 #matches img { display: block; border-radius: .35rem; object-fit: cover; background: #131916; }
@@ -51,12 +72,15 @@ li:first-child { color: var(--accent); font-weight: 700; }
 .match-comparisons { display: block; color: var(--muted); font-size: .8rem; font-weight: 400; }
 select { font: inherit; margin-left: .4rem; border: 1px solid var(--line); border-radius: .4rem; padding: .3rem; }
 .analysis-fields { min-inline-size: 0; margin: 1.25rem 0 0; padding: .75rem; border: 1px solid var(--line); border-radius: .55rem; }
+.analysis-fields:first-child { margin-top: 0; }
+.traits-panel .analysis-fields { background: #1a211e; }
 .analysis-fields .note { margin: 0 0 .75rem; }
+.region-panel .note { margin: 0 0 .75rem; }
 #region-map { border-radius: .45rem; cursor: crosshair; }
 .region-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; margin-top: .55rem; }
 .region-actions select { min-width: 0; max-width: 100%; margin: 0; }
 .region-actions button { padding: .3rem .65rem; }
-.analysis-fields .region-status { margin: .5rem 0 0; }
+.region-panel .region-status { margin: .5rem 0 0; }
 .trait-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); gap: .55rem; align-items: center; }
 .trait-fields select { width: 100%; margin: 0; }
 footer { display: flex; flex-wrap: wrap; gap: .5rem 1rem; margin-bottom: 1.5rem; }
