@@ -37,7 +37,8 @@ function detectMesh(model, photo, source = { x: 0, y: 0, width: photo.width, hei
   if (!mesh) return undefined;
   const pixel = index => ({ x: source.x + mesh[index].x * source.width, y: source.y + mesh[index].y * source.height });
   return {
-    oval: ovalIndices.map(pixel), eyes: [pixel(33), pixel(263)], foreheadDot: pixel(151),
+    oval: ovalIndices.map(pixel), eyes: [pixel(33), pixel(263)],
+    brows: [pixel(70), pixel(300)],
     matrix: result.facialTransformationMatrixes[0]?.data,
   };
 }
@@ -114,7 +115,34 @@ function refineEdges(photo, oval, area) {
   });
 }
 
-function measureOutline(oval, { eyes: [leftEye, rightEye], matrix }, photo) {
+function jawCorner(side) {
+  // Fit directions across each side of the bend using two pairs of points.
+  const [upper, lower] = [1, 7].map(i => ({
+    x: side[i + 2].x + side[i + 3].x - side[i].x - side[i + 1].x,
+    y: side[i + 2].y + side[i + 3].y - side[i].y - side[i + 1].y,
+  }));
+  const turn = Math.atan2(upper.x * lower.y - upper.y * lower.x, upper.x * lower.x + upper.y * lower.y);
+  const middle = Math.atan2(upper.y, upper.x) + turn / 2;
+  const tx = Math.cos(middle);
+  const ty = Math.sin(middle);
+  const candidates = side.slice(4, 8).map((point, index) => {
+    const dx = side[index + 5].x - side[index + 3].x;
+    const dy = side[index + 5].y - side[index + 3].y;
+    return { point, deviation: Math.atan2(tx * dy - ty * dx, tx * dx + ty * dy) };
+  });
+  const closest = candidates.reduce((best, candidate, i) =>
+    Math.abs(candidate.deviation) < Math.abs(candidates[best].deviation) ? i : best, 0);
+  const { point, deviation } = candidates[closest];
+  const adjacent = [candidates[closest - 1], candidates[closest + 1]].find(candidate =>
+    candidate && candidate.deviation * deviation < 0);
+  const weight = adjacent ? deviation / (deviation - adjacent.deviation) : 0;
+  return {
+    point: adjacent ? { x: point.x + weight * (adjacent.point.x - point.x), y: point.y + weight * (adjacent.point.y - point.y) } : point,
+    angle: 180 - Math.abs(turn) * 180 / Math.PI,
+  };
+}
+
+function measureOutline(oval, { eyes: [leftEye, rightEye], matrix }, foreheadCorners, jawCorners, photo) {
   const span = distance(leftEye, rightEye);
   if (span < 42 || !matrix || oval.some(({ x, y }) => x <= 2 || x >= photo.width - 2 || y <= 2 || y >= photo.height - 2)) {
     return undefined;
@@ -124,7 +152,8 @@ function measureOutline(oval, { eyes: [leftEye, rightEye], matrix }, photo) {
   if (!Number.isFinite(pose) || pose > 0.49) return undefined;
   const ux = (rightEye.x - leftEye.x) / span;
   const uy = (rightEye.y - leftEye.y) / span;
-  const aligned = oval.map(({ x, y }) => ({ x: ux * x + uy * y, y: ux * y - uy * x }));
+  const align = ({ x, y }) => ({ x: ux * x + uy * y, y: ux * y - uy * x });
+  const aligned = oval.map(align);
   const { top, bottom } = bounds(aligned);
   const height = bottom - top;
   const widths = widthsAt.map(fraction => {
@@ -138,7 +167,14 @@ function measureOutline(oval, { eyes: [leftEye, rightEye], matrix }, photo) {
   });
   if (widths.some(width => !(width > 0.15 && width < 1.15))) return undefined;
   const resolution = Math.min(1, (span - 42) / 105);
-  return { widths, quality: (0.65 + 0.35 * resolution) * (1 - 0.64 * (pose / 0.49) ** 2) };
+  const quality = (0.65 + 0.35 * resolution) * (1 - 0.64 * (pose / 0.49) ** 2);
+  const jawAngles = jawCorners.map(({ angle }) => angle);
+  const [leftJaw, rightJaw] = jawCorners.map(({ point }) => align(point));
+  const [leftForehead, rightForehead] = foreheadCorners.map(align);
+  return { widths, quality, jawAngles,
+    jawWidth: (rightJaw.x - leftJaw.x) / height,
+    jawDepth: ((leftJaw.y + rightJaw.y) / 2 - top) / height,
+    foreheadWidth: (rightForehead.x - leftForehead.x) / height };
 }
 
 export async function detectFaceOutline(photo, landmarks) {
@@ -164,8 +200,33 @@ export async function detectFaceOutline(photo, landmarks) {
       }
     }
     const oval = refineEdges(photo, mesh.oval, area);
-    return { jaw: oval.slice(0, temple + 1), forehead: [...oval.slice(temple), oval[0]],
-      foreheadDot: mesh.foreheadDot, shape: measureOutline(oval, mesh, photo) };
+    const jaw = oval.slice(0, temple + 1);
+    const forehead = [...oval.slice(temple), oval[0]];
+    const [leftEye, rightEye] = mesh.eyes;
+    const dx = rightEye.x - leftEye.x;
+    const dy = rightEye.y - leftEye.y;
+    const across = point => point.x * dx + point.y * dy;
+    const down = point => point.y * dx - point.x * dy;
+    const browLevel = (down(mesh.brows[0]) + down(mesh.brows[1])) / 2;
+    // Measure the forehead above the brow line, including where the outline crosses it.
+    const aboveBrows = forehead.flatMap((point, index) => {
+      const height = down(point) - browLevel;
+      const edges = height <= 0 ? [point] : [];
+      const next = forehead[index + 1];
+      if (next && (height > 0) !== (down(next) > browLevel)) {
+        const weight = height / (down(point) - down(next));
+        edges.push({ x: point.x + weight * (next.x - point.x), y: point.y + weight * (next.y - point.y) });
+      }
+      return edges;
+    });
+    const foreheadEdge = aboveBrows.length >= 2 ? aboveBrows : forehead;
+    const foreheadCorners = [
+      foreheadEdge.reduce((left, point) => across(point) < across(left) ? point : left),
+      foreheadEdge.reduce((right, point) => across(point) > across(right) ? point : right),
+    ];
+    const jawCorners = [jawCorner(jaw), jawCorner(jaw.slice().reverse())];
+    return { jaw, forehead, foreheadCorners, jawCorners,
+      shape: measureOutline(oval, mesh, foreheadCorners, jawCorners, photo) };
   } catch {
     return undefined;
   }

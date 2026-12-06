@@ -1,11 +1,11 @@
-import { normalize, parseReferences, rank } from "./matching.mjs?v=outline-shape";
+import { normalize, parseReferences, rank } from "./matching.mjs?v=jaw-angles";
 import { estimatePhotoTraits } from "./photo-traits.mjs";
 import { estimateFaceMeasurements } from "./face-measurements.mjs";
-import { combinePhotos } from "./photo-consensus.mjs?v=outline-shape";
+import { combinePhotos } from "./photo-consensus.mjs?v=jaw-angles";
 import { setupRegionPicker } from "./region-map.mjs?v=map-only";
 import { combineSkinTones, estimateSkinTone, skinToneBand, skinToneBands } from "./skin-tone.mjs";
-import { drawFaceMarkers } from "./face-markers.mjs?v=outline-shape";
-import { detectFaceOutline, loadFaceOutlineModel } from "./face-outline.mjs?v=outline-shape";
+import { drawFaceMarkers } from "./face-markers.mjs?v=jaw-angles";
+import { detectFaceOutline, loadFaceOutlineModel } from "./face-outline.mjs?v=jaw-angles";
 
 const $ = id => document.getElementById(id);
 const canvas = $("preview");
@@ -74,7 +74,7 @@ function loadResources() {
       if (!response.ok) throw new Error("Could not load reference skin samples");
       return response.json();
     }).catch(() => undefined);
-    const outlineSamples = fetch("./outline-reference.json?v=outline-shape").then(response => {
+    const outlineSamples = fetch("./outline-reference.json?v=jaw-angles").then(response => {
       if (!response.ok) throw new Error("Could not load reference outlines");
       return response.json();
     }).catch(() => undefined);
@@ -235,6 +235,12 @@ function appendMatches() {
       outline.textContent = match.outlineAgreement >= 0.8 ? "Podoben obris obraza" : "Obris obraza odstopa";
       details.append(outline);
     }
+    if (match.jawAngleAgreement >= 0.8 || match.jawAngleAgreement <= 0.32) {
+      const jaw = document.createElement("small");
+      jaw.className = "match-comparisons";
+      jaw.textContent = match.jawAngleAgreement >= 0.8 ? "Podobna kota čeljusti" : "Kota čeljusti odstopata";
+      details.append(jaw);
+    }
     if (match.comparisons.length) {
       const compared = document.createElement("small");
       compared.className = "match-comparisons";
@@ -270,9 +276,14 @@ function showGroup() {
   });
   showProportions(analysis);
   $("outline-comparison").textContent = referenceOutlines
-    ? outline ? "Upoštevan je obris čela, lic, čeljusti in brade z najjasnejšega posnetka od spredaj."
+    ? outline ? "Upoštevan je obris z najjasnejšega posnetka od spredaj, vključno s širino čela, položajem in kotoma čeljusti."
       : "Obris za primerjavo ni dovolj zanesljiv. Najbolje deluje celoten obraz na posnetku od spredaj."
     : "Referenčni obrisi trenutno niso dosegljivi.";
+  const jawAngles = $("jaw-angles");
+  const angles = outline?.jawAngles;
+  jawAngles.hidden = !angles;
+  if (angles) jawAngles.textContent = "Kota čeljusti na fotografiji sta približno " +
+    Math.round(angles[0]) + "° levo in " + Math.round(angles[1]) + "° desno.";
   $("location-comparison").hidden = !region;
   $("location-comparison").textContent = locations
     ? "Upoštevana je bližina izbranega območja."

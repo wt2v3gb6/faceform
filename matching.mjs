@@ -115,6 +115,26 @@ function compareOutlines(query, reference) {
   return { agreement, adjustment };
 }
 
+function compareCorners(query, reference) {
+  if (query?.jawAngles?.length !== 2 || reference?.jawAngles?.length !== 2) return undefined;
+  const confidence = Math.min(query.quality, reference.quality);
+  if (!(confidence > 0)) return undefined;
+  // Compare both angles without depending on which side a selfie was mirrored to.
+  const sharperDifference = Math.min(...query.jawAngles) - Math.min(...reference.jawAngles);
+  const widerDifference = Math.max(...query.jawAngles) - Math.max(...reference.jawAngles);
+  const angleError = ((sharperDifference / 6) ** 2 + (widerDifference / 6) ** 2) / 2;
+  const positionError = (((query.jawWidth - reference.jawWidth) / 0.065) ** 2 +
+    ((query.jawDepth - reference.jawDepth) / 0.045) ** 2 +
+    ((query.foreheadWidth - reference.foreheadWidth) / 0.065) ** 2) / 3;
+  if (!Number.isFinite(angleError + positionError)) return undefined;
+  const angleAgreement = Math.exp(-0.5 * angleError);
+  const agreement = 0.72 * angleAgreement + 0.28 * Math.exp(-0.5 * positionError);
+  const adjustment = 4.5 * Math.min(1, confidence) * (agreement >= 0.6
+    ? (agreement - 0.6) / 0.4
+    : (agreement - 0.6) / 0.6);
+  return { angleAgreement, adjustment };
+}
+
 export function rank(query, references, group, descriptions = {}, observed = {}, options = {}) {
   const { region, locations, measurements, referenceMeasurements, skinTone, referenceSkin, outline, referenceOutlines } = options;
   return references.filter(reference => reference.group === group).map(reference => {
@@ -124,17 +144,20 @@ export function rank(query, references, group, descriptions = {}, observed = {},
     const shape = compareProportions(measurements, referenceMeasurements?.[reference.path]);
     const skin = compareSkinTone(skinTone, referenceSkin?.[reference.path]);
     const skinAdjustment = skin?.adjustment ?? 0;
-    const silhouette = compareOutlines(outline, referenceOutlines?.[reference.path]);
+    const referenceOutline = referenceOutlines?.[reference.path];
+    const silhouette = compareOutlines(outline, referenceOutline);
+    const corners = compareCorners(outline, referenceOutline);
     const outlineAdjustment = silhouette?.adjustment ?? 0;
-    const positive = bonus + shape.bonus + Math.max(0, skinAdjustment) + Math.max(0, outlineAdjustment);
+    const cornerAdjustment = corners?.adjustment ?? 0;
+    const positive = bonus + shape.bonus + Math.max(0, skinAdjustment) + Math.max(0, outlineAdjustment) + Math.max(0, cornerAdjustment);
     const base = Math.min(100, Math.max(0, cosine * 100));
     const remaining = 100 - base;
     const boost = positive > 0 ? remaining * positive / (remaining + positive) : 0;
-    const negative = penalty + shape.penalty + Math.max(0, -skinAdjustment) + Math.max(0, -outlineAdjustment);
+    const negative = penalty + shape.penalty + Math.max(0, -skinAdjustment) + Math.max(0, -outlineAdjustment) + Math.max(0, -cornerAdjustment);
     const appearance = (base + boost) * (1 - negative / 100);
     const regionBonus = areaBoost(region, locations?.[key], appearance);
     const score = appearance + regionBonus;
     return { ...reference, similarity: score, score, cosine, comparisons, proportions: shape.comparisons,
-      skinAgreement: skin?.agreement, outlineAgreement: silhouette?.agreement, regionBonus };
+      skinAgreement: skin?.agreement, outlineAgreement: silhouette?.agreement, jawAngleAgreement: corners?.angleAgreement, regionBonus };
   }).sort((a, b) => b.score - a.score || b.cosine - a.cosine);
 }

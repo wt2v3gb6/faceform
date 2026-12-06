@@ -8,7 +8,7 @@ Uporabnik lahko izbere do tri posnetke iste osebe. Program združi obrazne vekto
 
 Razmik oči, relativno širino lic in zoženje čeljusti program primerja z enakimi razmerji iz referenčnih slik. Za mere izbere najprimernejši posnetek glede na velikost in simetrijo zaznanega obraza ter ostrino. Če je obraz premajhen, odrezan ali preveč obrnjen, je vpliv mer pri tem posnetku izpuščen.
 
-Obris čela, lic, čeljusti in brade temelji na obraznih točkah MediaPipe. Program ga lokalno prilagodi jasnim robovom na sliki in za razvrstitev primerja širine obrisa na osmih višinah. Primerja najprimernejši posnetek od spredaj. Če obris ni dovolj zanesljiv ali za referenco manjka, se ta del ocene izpusti.
+Obris čela, lic, čeljusti in brade temelji na obraznih točkah MediaPipe. Program ga lokalno prilagodi jasnim robovom na sliki. Za razvrstitev primerja širine obrisa na osmih višinah, širino med robovoma čela ter položaj in oba kota čeljusti. Kota sta ocenjena iz vidnega zavoja čeljusti na posnetku od spredaj. Če obris ni dovolj zanesljiv ali za referenco manjka, se ta del ocene izpusti.
 
 Vrstni red dopolnijo strukturirane lastnosti iz [opisov Human Phenotypes](https://phenotypes.net/about). Barvo oči lahko program predlaga, če je vzorec obeh šarenic dovolj jasen. Barvo in teksturo las lahko izbere uporabnik. Kadar opis dopušča več vrednosti, je vpliv ujemanja manjši. Lastnosti brez podatka nimajo vpliva na oceno.
 

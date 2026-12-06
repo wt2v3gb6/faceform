@@ -51,15 +51,6 @@ export function drawFaceMarkers(canvas, points, outline) {
   const span = Math.hypot(eyeB.x - eyeA.x, eyeB.y - eyeA.y);
   if (width < 30 || span < 16) return;
 
-  const eastX = (eyeB.x - eyeA.x) / span;
-  const eastY = (eyeB.y - eyeA.y) / span;
-  const eyes = between(eyeA, eyeB);
-  const chin = points[8];
-  const lowerHeight = (chin.y - eyes.y) * eastX - (chin.x - eyes.x) * eastY;
-  const shift = (point, across, up) => [
-    point.x + across * eastX + up * eastY,
-    point.y + across * eastY - up * eastX,
-  ];
   const size = Math.max(1.7, width / 135);
 
   context.save();
@@ -74,11 +65,8 @@ export function drawFaceMarkers(canvas, points, outline) {
     trace(context, outline.forehead, outline.jaw.at(-2), outline.jaw[1]);
     stroke(context, colors.forehead, size);
     context.setLineDash([]);
-    dot(context, outline.foreheadDot, size, colors.forehead);
-  } else if (lowerHeight > 15) {
-    const brow = between(points[21], points[22]);
-    const [x, y] = shift(brow, 0, 0.22 * lowerHeight);
-    dot(context, { x, y }, size, colors.forehead);
+    for (const point of outline.foreheadCorners) dot(context, point, size, colors.forehead);
+    for (const { point } of outline.jawCorners) dot(context, point, size, colors.outline);
   }
 
   dot(context, between(points[2], points[36], 0.28), size, colors.cheek);
