@@ -5,158 +5,203 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Primerjaj selfie z referenčnimi obrazi.">
   <title>Faceform · Primerjava obrazov</title>
-  <link rel="stylesheet" href="./style.css?v=face-shape">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./style.css?v=design">
   <script defer src="https://cdn.jsdelivr.net/gh/sidstuff/phenotypes@2bcde916dcf854d2606959c745a9d13a1055ee43/face-api.min.js"></script>
-  <script type="module" src="./app.mjs?v=face-shape"></script>
+  <script type="module" src="./app.mjs?v=design"></script>
 </head>
 <body>
-  <main>
-    <header>
-      <a class="brand" href="./">Faceform</a>
-      <span>Analiza v brskalniku</span>
-    </header>
-    <section class="intro">
-      <h1>Poišči najbolj<br><em>podoben obraz.</em></h1>
-      <p>Izberi enega do tri selfije iste osebe. Faceform združi podatke s posnetkov in prikaže najbolj podobne referenčne obraze.</p>
-    </section>
-    <div class="workspace">
-      <section class="panel selfie-panel">
-        <div class="selfie-heading">
-          <h2>Selfie</h2>
-          <a class="region-jump" href="#region-area">Izberi območje na zemljevidu</a>
-        </div>
-        <div class="preview">
-          <canvas id="preview" width="600" height="460" aria-label="Izbrana fotografija"></canvas>
-          <div class="placeholder" id="placeholder">
-            <p>Izberi dobro osvetljeno fotografijo s pogledom naravnost.</p>
-            <button type="button" id="choose">Izberi fotografijo</button>
-          </div>
-        </div>
-        <input id="photo" type="file" accept="image/*" multiple hidden>
-        <div class="actions">
-          <button type="button" id="replace" hidden>Zamenjaj fotografije</button>
-          <button type="button" class="secondary" id="add" hidden>Dodaj fotografije</button>
-          <button type="button" class="secondary" id="example">Preizkusi primer</button>
-        </div>
-        <p id="status" role="status" aria-live="polite"></p>
-        <p id="photo-count" class="note" hidden></p>
-        <div id="photo-navigation" class="photo-navigation" hidden>
-          <label for="preview-photo">Predogled</label>
-          <select id="preview-photo"></select>
-          <button id="first-only" type="button" class="secondary">Uporabi samo prvi posnetek</button>
-        </div>
-      </section>
-      <section id="region-area" class="panel region-panel" aria-labelledby="region-title" tabindex="-1">
-        <h2 id="region-title">Približno območje</h2>
-        <p class="note">Po želji označi, od kod si. Bližnje reference iz zgodovinskega atlasa lahko dobijo do 2 dodatni točki.</p>
-        <canvas id="region-map" width="960" height="387" role="img" aria-label="Zemljevid sveta za označitev območja. Območje lahko izbereš tudi na spodnjem seznamu." hidden></canvas>
-        <div class="region-actions">
-          <label for="region-preset">Izberi območje</label>
-          <select id="region-preset">
-            <option value="">Izberi na zemljevidu ali seznamu</option>
-            <option value="15,45">Slovenija in okolica</option>
-            <option value="15,50">Srednja Evropa</option>
-            <option value="25,45">Jugovzhodna Evropa</option>
-            <option value="30,55">Vzhodna Evropa</option>
-            <option value="0,50">Zahodna Evropa</option>
-            <option value="20,60">Severna Evropa</option>
-            <option value="15,30">Severna Afrika</option>
-            <option value="20,5">Srednja Afrika</option>
-            <option value="25,-25">Južna Afrika</option>
-            <option value="45,30">Bližnji vzhod</option>
-            <option value="70,45">Srednja Azija</option>
-            <option value="80,25">Južna Azija</option>
-            <option value="120,35">Vzhodna Azija</option>
-            <option value="110,10">Jugovzhodna Azija</option>
-            <option value="-100,45">Severna Amerika</option>
-            <option value="-90,15">Srednja Amerika</option>
-            <option value="-60,-15">Južna Amerika</option>
-            <option value="145,-20">Oceanija</option>
-          </select>
-          <button type="button" class="secondary" id="region-clear" hidden>Počisti</button>
-        </div>
-        <p class="note region-status" id="region-status" role="status">Območje ni izbrano.</p>
-      </section>
-      <div class="traits-panel">
-        <fieldset id="nose-controls" class="analysis-fields" hidden>
-          <legend>Lastnosti nosu</legend>
-          <p class="note">Izberi lastnosti za primerjavo z opisi referenc.</p>
-          <div class="trait-fields">
-            <label for="noseWidth">Relativna širina nosu</label>
-            <select id="noseWidth">
-              <option value="">Ne upoštevaj</option>
-              <option value="narrow">Ozek</option>
-              <option value="medium">Srednje širok</option>
-              <option value="wide">Širok</option>
-            </select>
-            <label for="noseLength">Relativna dolžina nosu</label>
-            <select id="noseLength">
-              <option value="">Ne upoštevaj</option>
-              <option value="short">Kratek</option>
-              <option value="medium">Srednje dolg</option>
-              <option value="long">Dolg</option>
-            </select>
-            <label for="noseProfile">Oblika nosu s strani</label>
-            <select id="noseProfile">
-              <option value="">Ne upoštevaj</option>
-              <option value="straight">Raven</option>
-              <option value="convex">Izbočen</option>
-              <option value="concave">Vbočen</option>
-            </select>
-          </div>
-        </fieldset>
-        <fieldset id="trait-controls" class="analysis-fields" hidden>
-          <legend>Vidne lastnosti</legend>
-          <p id="eye-estimate" class="note"></p>
-          <p class="note">Izberi teksturo in barvo las, da ju vključimo v primerjavo.</p>
-          <div class="trait-fields">
-            <label for="eyeColor">Barva oči</label>
-            <select id="eyeColor">
-              <option value="">Ne upoštevaj</option>
-              <option value="brown">Rjave</option>
-              <option value="hazel">Lešnikove</option>
-              <option value="green">Zelene</option>
-              <option value="blue">Modre</option>
-              <option value="gray">Sive</option>
-            </select>
-            <label for="hairTexture">Tekstura las</label>
-            <select id="hairTexture">
-              <option value="">Ne upoštevaj</option>
-              <option value="straight">Ravni</option>
-              <option value="wavy">Valoviti</option>
-              <option value="curly">Kodrasti</option>
-              <option value="coily">Tesno skodrani</option>
-            </select>
-            <label for="hairColor">Barva las</label>
-            <select id="hairColor">
-              <option value="">Ne upoštevaj</option>
-              <option value="black">Črni</option>
-              <option value="brown">Rjavi</option>
-              <option value="blond">Svetli</option>
-              <option value="red">Rdeči</option>
-            </select>
-          </div>
-        </fieldset>
+  <main class="shell">
+    <header class="masthead">
+      <div class="hero">
+        <h1>Poišči najbolj<br><em>podoben obraz.</em></h1>
+        <p>Izberi enega do tri selfije iste osebe. Faceform združi podatke s posnetkov in prikaže najbolj podobne referenčne obraze.</p>
       </div>
+      <nav class="workflow" aria-label="Koraki primerjave">
+        <a href="#selfie-area" aria-current="location">1 Selfie</a>
+        <a href="#region-area">2 Območje</a>
+        <a href="#traits-area">3 Lastnosti</a>
+      </nav>
+    </header>
+
+    <div class="workspace">
+      <div class="input-stack">
+        <section id="selfie-area" class="panel selfie-panel" aria-labelledby="selfie-title" tabindex="-1">
+          <div class="panel-heading">
+            <span class="step-index" aria-hidden="true">01</span>
+            <h2 id="selfie-title">Selfie</h2>
+            <span id="photo-count" class="panel-meta">0 / 3 posnetkov</span>
+          </div>
+          <div class="preview" id="preview-drop">
+            <canvas id="preview" width="600" height="450" aria-label="Izbrana fotografija"></canvas>
+            <div class="placeholder" id="placeholder">
+              <p>Povleci selfie sem</p>
+              <button type="button" class="primary" id="choose">Izberi fotografijo</button>
+            </div>
+          </div>
+          <input id="photo" type="file" accept="image/*" multiple hidden>
+          <div class="shot-grid" aria-label="Posnetki">
+            <button type="button" class="shot-slot" data-photo-slot="0" aria-label="Izberi prvi posnetek">
+              <canvas class="shot-preview" aria-hidden="true" hidden></canvas>
+              <span class="shot-label">1</span>
+            </button>
+            <button type="button" class="shot-slot" data-photo-slot="1" aria-label="Dodaj drugi posnetek">
+              <canvas class="shot-preview" aria-hidden="true" hidden></canvas>
+              <span class="shot-label">+ Dodaj</span>
+            </button>
+            <button type="button" class="shot-slot" data-photo-slot="2" aria-label="Dodaj tretji posnetek">
+              <canvas class="shot-preview" aria-hidden="true" hidden></canvas>
+              <span class="shot-label">+ Dodaj</span>
+            </button>
+          </div>
+          <div class="actions">
+            <button type="button" class="primary" id="replace" hidden>Zamenjaj fotografijo</button>
+            <button type="button" class="secondary" id="example">Preizkusi primer</button>
+            <p id="status" class="status" role="status" aria-live="polite"></p>
+          </div>
+          <button type="button" id="first-only" class="text-button" hidden>Uporabi samo prvi posnetek</button>
+        </section>
+
+        <section id="region-area" class="panel region-panel" aria-labelledby="region-title" tabindex="-1">
+          <div class="panel-heading">
+            <span class="step-index" aria-hidden="true">02</span>
+            <h2 id="region-title">Približno območje</h2>
+            <span class="panel-meta">neobvezno</span>
+          </div>
+          <p class="note">Označi, od kod si. Bližnje reference iz zgodovinskega atlasa lahko dobijo do 2 dodatni točki.</p>
+          <div class="region-canvas">
+            <canvas id="region-map" width="960" height="387" role="img" aria-label="Zemljevid sveta za označitev območja. Območje lahko izbereš tudi na spodnjem seznamu." hidden></canvas>
+          </div>
+          <div class="region-actions">
+            <label for="region-preset">Izberi območje</label>
+            <select id="region-preset">
+              <option value="">Izberi na zemljevidu ali seznamu</option>
+              <option value="15,45">Slovenija in okolica</option>
+              <option value="15,50">Srednja Evropa</option>
+              <option value="25,45">Jugovzhodna Evropa</option>
+              <option value="30,55">Vzhodna Evropa</option>
+              <option value="0,50">Zahodna Evropa</option>
+              <option value="20,60">Severna Evropa</option>
+              <option value="15,30">Severna Afrika</option>
+              <option value="20,5">Srednja Afrika</option>
+              <option value="25,-25">Južna Afrika</option>
+              <option value="45,30">Bližnji vzhod</option>
+              <option value="70,45">Srednja Azija</option>
+              <option value="80,25">Južna Azija</option>
+              <option value="120,35">Vzhodna Azija</option>
+              <option value="110,10">Jugovzhodna Azija</option>
+              <option value="-100,45">Severna Amerika</option>
+              <option value="-90,15">Srednja Amerika</option>
+              <option value="-60,-15">Južna Amerika</option>
+              <option value="145,-20">Oceanija</option>
+            </select>
+            <button type="button" class="text-button" id="region-clear" hidden>Počisti</button>
+          </div>
+          <p class="region-status" id="region-status" role="status">Območje ni izbrano.</p>
+        </section>
+
+        <details id="traits-area" class="panel traits-panel" open>
+          <summary class="panel-heading">
+            <span class="step-index" aria-hidden="true">03</span>
+            <span class="heading-text">Dodatne lastnosti</span>
+            <span class="panel-meta">neobvezno</span>
+          </summary>
+          <div class="trait-content">
+            <p id="traits-empty" class="note">Dodatne lastnosti lahko izbereš po nalaganju fotografije.</p>
+            <fieldset id="trait-controls" class="trait-section" hidden>
+              <legend>Vidne lastnosti</legend>
+              <p id="eye-estimate" class="note"></p>
+              <div class="trait-fields">
+                <label for="eyeColor">Barva oči</label>
+                <select id="eyeColor">
+                  <option value="">Ne upoštevaj</option>
+                  <option value="brown">Rjave</option>
+                  <option value="hazel">Lešnikove</option>
+                  <option value="green">Zelene</option>
+                  <option value="blue">Modre</option>
+                  <option value="gray">Sive</option>
+                </select>
+                <label for="hairTexture">Tekstura las</label>
+                <select id="hairTexture">
+                  <option value="">Ne upoštevaj</option>
+                  <option value="straight">Ravni</option>
+                  <option value="wavy">Valoviti</option>
+                  <option value="curly">Kodrasti</option>
+                  <option value="coily">Tesno skodrani</option>
+                </select>
+                <label for="hairColor">Barva las</label>
+                <select id="hairColor">
+                  <option value="">Ne upoštevaj</option>
+                  <option value="black">Črni</option>
+                  <option value="brown">Rjavi</option>
+                  <option value="blond">Svetli</option>
+                  <option value="red">Rdeči</option>
+                </select>
+              </div>
+            </fieldset>
+            <fieldset id="nose-controls" class="trait-section" hidden>
+              <legend>Lastnosti nosu</legend>
+              <div class="trait-fields">
+                <label for="noseWidth">Relativna širina nosu</label>
+                <select id="noseWidth">
+                  <option value="">Ne upoštevaj</option>
+                  <option value="narrow">Ozek</option>
+                  <option value="medium">Srednje širok</option>
+                  <option value="wide">Širok</option>
+                </select>
+                <label for="noseLength">Relativna dolžina nosu</label>
+                <select id="noseLength">
+                  <option value="">Ne upoštevaj</option>
+                  <option value="short">Kratek</option>
+                  <option value="medium">Srednje dolg</option>
+                  <option value="long">Dolg</option>
+                </select>
+                <label for="noseProfile">Oblika nosu s strani</label>
+                <select id="noseProfile">
+                  <option value="">Ne upoštevaj</option>
+                  <option value="straight">Raven</option>
+                  <option value="convex">Izbočen</option>
+                  <option value="concave">Vbočen</option>
+                </select>
+              </div>
+            </fieldset>
+          </div>
+        </details>
+      </div>
+
       <section class="panel results-panel" aria-labelledby="results-title">
-        <h2 id="results-title">Najbolj podobni obrazi</h2>
-        <p id="empty">Tu bodo prikazani rezultati primerjave.</p>
+        <div class="panel-heading">
+          <h2 id="results-title">Najbolj podobni obrazi</h2>
+          <div id="group" class="group-switch" role="group" aria-label="Skupina referenc" hidden>
+            <button type="button" data-reference-group="m" aria-pressed="false">Moški</button>
+            <button type="button" data-reference-group="f" aria-pressed="false">Ženske</button>
+          </div>
+        </div>
+        <p id="empty" class="note">Rezultati se prikažejo po analizi fotografije.</p>
         <div id="results" hidden>
-          <p id="estimate"></p>
-          <label for="group">Skupina referenc</label>
-          <select id="group">
-            <option value="f">f – ženska</option>
-            <option value="m">m – moška</option>
-          </select>
-          <p class="note">Ocena združuje podobnost obraza, izbrane lastnosti in bližino območja, če ga označiš. Rezultati ne določajo porekla.</p>
-          <p id="location-comparison" class="note" role="status" hidden></p>
-          <p id="trait-status" class="note" role="status"></p>
-          <p id="face-proportions" class="note" hidden></p>
-          <ol id="matches"></ol>
+          <ol id="matches" aria-label="Razvrščeni zadetki"></ol>
           <button type="button" class="secondary" id="more" hidden>Prikaži več zadetkov</button>
+          <details id="score-details" class="score-details">
+            <summary>Kako se izračuna ocena</summary>
+            <div class="score-content">
+              <p class="note">Ocena združuje podobnost obraza, izbrane lastnosti in bližino območja, če ga označiš. Rezultati ne določajo porekla.</p>
+              <dl id="measurement-values" class="measurement-grid" hidden>
+                <div><dt>razmik oči / širina lic</dt><dd id="measurement-eyeSpacing"></dd></div>
+                <div><dt>širina lic / oči–brada</dt><dd id="measurement-cheekRatio"></dd></div>
+                <div><dt>spodnja čeljust / širina lic</dt><dd id="measurement-jawTaper"></dd></div>
+              </dl>
+              <p id="face-proportions" class="note" hidden></p>
+              <p id="estimate" class="note"></p>
+              <p id="location-comparison" class="note" role="status" hidden></p>
+              <p id="trait-status" class="note" role="status"></p>
+            </div>
+          </details>
         </div>
       </section>
     </div>
+
     <footer>
       <a href="https://github.com/sidstuff/phenotypes">Referenčne slike in modeli</a>
       <a href="https://phenotypes.net/about">Vir opisov lastnosti</a>

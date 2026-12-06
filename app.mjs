@@ -13,6 +13,10 @@ const number = new Intl.NumberFormat("sl", { maximumFractionDigits: 2, minimumFr
 const percent = new Intl.NumberFormat("sl", { style: "percent", maximumFractionDigits: 1 });
 const groupNames = { f: "ženska", m: "moška" };
 const maxPhotos = 3;
+const photoSlots = Array.from(document.querySelectorAll("[data-photo-slot]"));
+const groupButtons = Array.from($("group").querySelectorAll("[data-reference-group]"));
+const dropZone = $("preview-drop");
+const status = $("status");
 const traitLabels = {
   noseWidth: "širina nosu",
   noseLength: "dolžina nosu",
@@ -29,6 +33,8 @@ const proportionLabels = {
 let resources;
 let processing = false;
 let selectionMode = "replace";
+let previewIndex = 0;
+let referenceGroup;
 const overrides = new Set();
 let analysis;
 let region;
@@ -77,18 +83,20 @@ function loadResources() {
 
 function showProportions({ measurements, referenceMeasurements }) {
   const summary = $("face-proportions");
-  summary.hidden = false;
+  const hasMeasurements = Boolean(measurements && referenceMeasurements);
+  $("measurement-values").hidden = !hasMeasurements;
+  summary.hidden = hasMeasurements;
   if (!referenceMeasurements) {
     summary.textContent = "Referenčne mere obraza trenutno niso dosegljive.";
   } else if (!measurements) {
     summary.textContent = "Za primerjavo proporcev izberi jasen posnetek od spredaj.";
   } else {
-    const { eyeSpacing, cheekRatio, jawTaper } = measurements;
-    summary.textContent = "Mere s fotografije · razmik oči " + percent.format(eyeSpacing)
-      + " širine lic · širina lic " + percent.format(cheekRatio)
-      + " razdalje od oči do brade · širina spodnje čeljusti " + percent.format(jawTaper) + " širine lic.";
+    for (const trait of Object.keys(proportionLabels)) {
+      $("measurement-" + trait).textContent = percent.format(measurements[trait]);
+    }
   }
 }
+
 function comparisonLabel({ trait, expected }) {
   if (!trait.startsWith("nose")) return traitLabels[trait];
   const options = Array.from($(trait).options);
@@ -97,32 +105,92 @@ function comparisonLabel({ trait, expected }) {
 }
 
 function renderPreview() {
-  const shot = analysis.shots[Number($("preview-photo").value)];
+  const shot = analysis.shots[previewIndex];
   canvas.width = shot.canvas.width;
   canvas.height = shot.canvas.height;
   context.drawImage(shot.canvas, 0, 0);
+  for (const slot of photoSlots) {
+    const index = Number(slot.dataset.photoSlot);
+    if (analysis.shots[index]) slot.setAttribute("aria-pressed", String(index === previewIndex));
+    else slot.removeAttribute("aria-pressed");
+  }
 }
 
+function updatePhotoSlots(shots) {
+  for (const slot of photoSlots) {
+    const index = Number(slot.dataset.photoSlot);
+    const shot = shots[index];
+    const thumbnail = slot.querySelector(".shot-preview");
+    const label = slot.querySelector(".shot-label");
+    thumbnail.hidden = !shot;
+    label.hidden = Boolean(shot);
+    slot.setAttribute("aria-label", shot
+      ? "Pokaži posnetek " + (index + 1)
+      : "Dodaj fotografije");
+    if (!shot) continue;
+
+    const scale = Math.min(1, 200 / Math.max(shot.canvas.width, shot.canvas.height));
+    thumbnail.width = Math.max(1, Math.round(shot.canvas.width * scale));
+    thumbnail.height = Math.max(1, Math.round(shot.canvas.height * scale));
+    thumbnail.getContext("2d").drawImage(shot.canvas, 0, 0, thumbnail.width, thumbnail.height);
+  }
+}
 
 function appendMatches() {
   const fragment = document.createDocumentFragment();
-  for (const match of matches.slice(shown, shown + pageSize)) {
+  for (const [index, match] of matches.slice(shown, shown + pageSize).entries()) {
+    const position = shown + index + 1;
+    const featured = position === 1;
     const row = document.createElement("li");
+    row.className = featured ? "match-row featured-match" : "match-row";
+    if (!featured) {
+      const label = document.createElement("span");
+      label.className = "match-index";
+      label.setAttribute("aria-hidden", "true");
+      label.textContent = position;
+      row.append(label);
+    }
     const image = new Image();
     image.src = source + "faces_lowres/" + match.path;
     image.alt = "";
-    image.loading = "lazy";
-    image.width = 52;
-    image.height = 65;
+    image.loading = featured ? "eager" : "lazy";
+    image.width = featured ? 96 : 44;
+    image.height = image.width;
     const details = document.createElement("div");
     details.className = "match-details";
+    if (featured) {
+      const label = document.createElement("span");
+      label.className = "match-eyebrow";
+      label.textContent = "Najboljše ujemanje";
+      details.append(label);
+    }
     const description = document.createElement("a");
+    description.className = "match-link";
     const section = match.path.startsWith("basic/") ? "basic/" : "p/";
     description.href = "https://phenotypes.net/" + section + encodeURIComponent(match.name);
     description.target = "_blank";
     description.rel = "noopener noreferrer";
     description.textContent = match.name;
-    details.append(description);
+    const score = document.createElement("strong");
+    score.className = "match-score";
+    score.textContent = number.format(match.similarity) + " %";
+    if (featured) {
+      const title = document.createElement("div");
+      title.className = "match-title";
+      title.append(description, score);
+      details.append(title);
+    } else {
+      details.append(description);
+    }
+    if (!featured) {
+      const bar = document.createElement("div");
+      bar.className = "match-bar";
+      bar.setAttribute("aria-hidden", "true");
+      const fill = document.createElement("span");
+      fill.style.width = match.similarity + "%";
+      bar.append(fill);
+      details.append(bar);
+    }
     const similarProportions = match.proportions.filter(item => item.agreement >= 0.8);
     const differentProportions = match.proportions.filter(item => item.agreement <= 0.3);
     if (similarProportions.length || differentProportions.length) {
@@ -154,9 +222,8 @@ function appendMatches() {
       ].filter(Boolean).join(" · ");
       details.append(compared);
     }
-    const score = document.createElement("strong");
-    score.textContent = number.format(match.similarity) + " %";
-    row.append(image, details, score);
+    row.append(image, details);
+    if (!featured) row.append(score);
     fragment.append(row);
   }
   $("matches").append(fragment);
@@ -169,7 +236,7 @@ function showGroup() {
   if (!analysis) return;
   const { query, index, traits, locations, measurements, referenceMeasurements } = analysis;
   const observed = Object.fromEntries(Object.keys(traitLabels).map(trait => [trait, $(trait).value]));
-  matches = rank(query, index, $("group").value, traits, observed, {
+  matches = rank(query, index, referenceGroup, traits, observed, {
     region, locations, measurements, referenceMeasurements,
   });
   showProportions(analysis);
@@ -190,6 +257,7 @@ function showGroup() {
   shown = 0;
   $("matches").replaceChildren();
   appendMatches();
+  $("results-title").closest(".results-panel").scrollTop = 0;
 }
 
 async function decodePhoto(file) {
@@ -235,18 +303,22 @@ async function inspectPhoto(photo, api, existing, withTraits) {
 }
 
 function presentAnalysis(shots, { index, traits, locations, referenceMeasurements }, keepSettings) {
-  const preview = keepSettings ? Number($("preview-photo").value) : 0;
   if (!keepSettings) {
     overrides.clear();
     for (const trait of Object.keys(traitLabels)) $(trait).value = "";
   }
   analysis = { shots, index, traits, locations, referenceMeasurements, ...combinePhotos(shots) };
   const { group, eyeColor } = analysis;
-  if (!overrides.has("group")) $("group").value = group;
+  if (!overrides.has("group")) referenceGroup = group;
+  for (const button of groupButtons) {
+    button.setAttribute("aria-pressed", String(button.dataset.referenceGroup === referenceGroup));
+  }
+  $("group").hidden = false;
   $("estimate").textContent = "Ocenjena skupina " + group + " – " + groupNames[group] + ".";
   $("nose-controls").hidden = !traits;
-
   $("trait-controls").hidden = !traits;
+  $("traits-empty").hidden = Boolean(traits);
+  if (!traits) $("traits-empty").textContent = "Opisi lastnosti trenutno niso dosegljivi.";
   if (traits) {
     const eye = $("eyeColor");
     if (!overrides.has("eyeColor")) eye.value = eyeColor ?? "";
@@ -255,14 +327,12 @@ function presentAnalysis(shots, { index, traits, locations, referenceMeasurement
       ? "Po oceni s fotografij so oči " + label.textContent.toLowerCase() + ". Po potrebi popravi izbiro."
       : "Samodejna ocena barve oči ni na voljo. Izbereš jo lahko spodaj.";
   }
-  $("preview-photo").replaceChildren(...shots.map((_, i) => new Option("Posnetek " + (i + 1), i)));
-  $("preview-photo").value = Math.min(preview, shots.length - 1);
-  $("photo-count").textContent = "Upoštevani posnetki " + shots.length + "/" + maxPhotos;
-  $("photo-count").hidden = false;
-  $("photo-navigation").hidden = shots.length < 2;
+  previewIndex = keepSettings ? Math.min(previewIndex, shots.length - 1) : 0;
+  updatePhotoSlots(shots);
+  $("photo-count").textContent = shots.length + " / " + maxPhotos + " posnetkov";
+  $("first-only").hidden = shots.length < 2;
   $("placeholder").hidden = true;
   $("replace").hidden = false;
-  $("add").hidden = shots.length >= maxPhotos;
   $("results").hidden = false;
   $("empty").hidden = true;
   renderPreview();
@@ -272,8 +342,9 @@ function presentAnalysis(shots, { index, traits, locations, referenceMeasurement
 async function analyzePhotos(files, append = false) {
   if (processing) return;
   processing = true;
-  const controls = ["choose", "replace", "add", "example", "first-only"];
-  for (const id of controls) $(id).disabled = true;
+  status.dataset.state = "pending";
+  const controls = [...["choose", "replace", "example", "first-only"].map($), ...photoSlots];
+  for (const control of controls) control.disabled = true;
   const shots = append ? analysis.shots.slice() : [];
   const before = shots.length;
   const reasons = new Set();
@@ -283,7 +354,7 @@ async function analyzePhotos(files, append = false) {
     for (const [i, file] of files.slice(0, maxPhotos).entries()) {
       if (shots.length >= maxPhotos) break;
       considered++;
-      $("status").textContent = "Odpiram posnetek " + (i + 1) + " …";
+      status.textContent = "Odpiram posnetek " + (i + 1) + " …";
       let photo;
       try {
         photo = await decodePhoto(file);
@@ -293,10 +364,10 @@ async function analyzePhotos(files, append = false) {
       }
 
       if (!data) {
-        $("status").textContent = "Nalagam modele in reference …";
+        status.textContent = "Nalagam modele in reference …";
         data = await loadResources();
       }
-      $("status").textContent = "Primerjam posnetek " + (i + 1) + " …";
+      status.textContent = "Primerjam posnetek " + (i + 1) + " …";
       try {
         const { shot, reason } = await inspectPhoto(photo, data.api, shots, Boolean(data.traits));
         if (shot) shots.push(shot);
@@ -309,21 +380,24 @@ async function analyzePhotos(files, append = false) {
     if (files.length > considered) reasons.add("Za primerjavo izberi največ tri posnetke.");
     if (shots.length > before) {
       presentAnalysis(shots, data, append);
-      $("status").textContent = ["Primerjava končana.", ...reasons].join(" ");
+      status.dataset.state = "complete";
+      status.textContent = ["Primerjava končana.", ...reasons].join(" ");
     } else {
-      $("status").textContent = Array.from(reasons).join(" ");
+      status.dataset.state = "error";
+      status.textContent = Array.from(reasons).join(" ");
     }
   } catch {
-    $("status").textContent = "Modelov ali referenc ni bilo mogoče naložiti. Poskusi znova.";
+    status.dataset.state = "error";
+    status.textContent = "Modelov ali referenc ni bilo mogoče naložiti. Poskusi znova.";
   } finally {
-    for (const id of controls) $(id).disabled = false;
+    for (const control of controls) control.disabled = false;
     processing = false;
   }
 }
 
-for (const id of ["choose", "replace", "add"]) {
+for (const id of ["choose", "replace"]) {
   $(id).addEventListener("click", () => {
-    selectionMode = id === "add" ? "append" : "replace";
+    selectionMode = "replace";
     $("photo").click();
   });
 }
@@ -335,18 +409,70 @@ $("photo").addEventListener("change", event => {
   if (files.length) void analyzePhotos(files, append);
 });
 $("example").addEventListener("click", () => void analyzePhotos([null]));
-$("preview-photo").addEventListener("change", renderPreview);
+for (const slot of photoSlots) {
+  slot.addEventListener("click", () => {
+    const index = Number(slot.dataset.photoSlot);
+    if (analysis?.shots[index]) {
+      previewIndex = index;
+      renderPreview();
+    } else {
+      selectionMode = analysis ? "append" : "replace";
+      $("photo").click();
+    }
+  });
+}
+dropZone.addEventListener("dragover", event => {
+  if (!event.dataTransfer.types.includes("Files")) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = processing ? "none" : "copy";
+  dropZone.classList.toggle("is-dragover", !processing);
+});
+dropZone.addEventListener("dragleave", event => {
+  if (!(event.relatedTarget instanceof Node) || !dropZone.contains(event.relatedTarget)) {
+    dropZone.classList.remove("is-dragover");
+  }
+});
+dropZone.addEventListener("drop", event => {
+  const files = Array.from(event.dataTransfer.files);
+  if (!files.length) return;
+  event.preventDefault();
+  dropZone.classList.remove("is-dragover");
+  void analyzePhotos(files);
+});
 $("first-only").addEventListener("click", () => {
   presentAnalysis(analysis.shots.slice(0, 1), analysis, true);
-  $("status").textContent = "Primerjava končana.";
+  status.dataset.state = "complete";
+  status.textContent = "Primerjava končana.";
 });
-for (const field of ["group", ...Object.keys(traitLabels)]) {
+for (const button of groupButtons) {
+  button.addEventListener("click", () => {
+    referenceGroup = button.dataset.referenceGroup;
+    overrides.add("group");
+    for (const option of groupButtons) option.setAttribute("aria-pressed", String(option === button));
+    showGroup();
+  });
+}
+for (const field of Object.keys(traitLabels)) {
   $(field).addEventListener("change", () => {
     overrides.add(field);
     showGroup();
   });
 }
 $("more").addEventListener("click", appendMatches);
+const workflowLinks = Array.from(document.querySelectorAll(".workflow a"));
+function syncWorkflow() {
+  const active = workflowLinks.find(link => link.hash === location.hash) ?? workflowLinks[0];
+  for (const link of workflowLinks) {
+    if (link === active) link.setAttribute("aria-current", "location");
+    else link.removeAttribute("aria-current");
+  }
+  if (active.hash === "#traits-area") $("traits-area").open = true;
+}
+workflowLinks.find(link => link.hash === "#traits-area").addEventListener("click", () => {
+  $("traits-area").open = true;
+});
+window.addEventListener("hashchange", syncWorkflow);
+syncWorkflow();
 void setupRegionPicker(next => {
   region = next;
   showGroup();
