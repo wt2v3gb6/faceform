@@ -1,7 +1,7 @@
-import { normalize, parseReferences, rank } from "./matching.mjs?v=proportions";
+import { normalize, parseReferences, rank } from "./matching.mjs?v=region";
 import { estimatePhotoTraits } from "./photo-traits.mjs";
-import { estimateNoseGeometry } from "./nose-geometry.mjs";
-import { combinePhotos } from "./photo-consensus.mjs";
+import { combinePhotos } from "./photo-consensus.mjs?v=region";
+import { setupRegionPicker } from "./region-map.mjs";
 
 const $ = id => document.getElementById(id);
 const canvas = $("preview");
@@ -9,10 +9,8 @@ const context = canvas.getContext("2d");
 const source = "https://cdn.jsdelivr.net/gh/sidstuff/phenotypes@2bcde916dcf854d2606959c745a9d13a1055ee43/";
 const pageSize = 20;
 const number = new Intl.NumberFormat("sl", { maximumFractionDigits: 2, minimumFractionDigits: 2 });
-const percent = new Intl.NumberFormat("sl", { style: "percent", maximumFractionDigits: 1 });
 const groupNames = { f: "ženska", m: "moška" };
 const maxPhotos = 3;
-const measuredTraits = ["noseWidth", "noseLength"];
 const traitLabels = {
   noseWidth: "širina nosu",
   noseLength: "dolžina nosu",
@@ -26,6 +24,7 @@ let processing = false;
 let selectionMode = "replace";
 const overrides = new Set();
 let analysis;
+let region;
 let matches = [];
 let shown = 0;
 
@@ -43,20 +42,20 @@ function loadResources() {
       if (!response.ok) throw new Error("Could not load description traits");
       return response.json();
     }).catch(() => undefined);
-    const referenceMeasurements = fetch("./nose-reference.json").then(response => {
-      if (!response.ok) throw new Error("Could not load reference measurements");
+    const geography = fetch("./geography.json").then(response => {
+      if (!response.ok) throw new Error("Could not load reference areas");
       return response.json();
     }).catch(() => undefined);
-    const [index, traits, referenceGeometry] = await Promise.all([
+    const [index, traits, locations] = await Promise.all([
       references,
       descriptions,
-      referenceMeasurements,
+      geography,
       api.nets.ssdMobilenetv1.loadFromUri(models),
       api.nets.faceLandmark68Net.loadFromUri(models),
       api.nets.faceRecognitionNet.loadFromUri(models),
       api.nets.ageGenderNet.loadFromUri(models),
     ]);
-    return { api, index, traits, referenceGeometry };
+    return { api, index, traits, locations };
   })().catch(error => {
     resources = undefined;
     throw error;
@@ -71,86 +70,13 @@ function comparisonLabel({ trait, expected }) {
   return traitLabels[trait] + " (" + descriptions.filter(Boolean).join(" / ") + ")";
 }
 
-function presentNose(measurement, hasDescriptions, hasReferenceGeometry) {
-  $("nose-controls").hidden = false;
-  $("nose-traits").hidden = !hasDescriptions && !hasReferenceGeometry;
-  $("nose-profile-label").hidden = !hasDescriptions;
-  $("noseProfile").hidden = !hasDescriptions;
-  $("nose-profile-note").hidden = !hasDescriptions;
-  $("nose-metrics").hidden = !measurement;
-  for (const trait of measuredTraits) {
-    const field = $(trait);
-    for (const option of field.options) {
-      if (option.value === "auto") option.disabled = !measurement;
-      else if (option.value) option.disabled = !hasDescriptions;
-    }
-    if (!overrides.has(trait) || (field.value === "auto" && !measurement)) {
-      field.value = measurement ? "auto" : "";
-    }
-  }
-
-  if (!measurement) {
-    $("nose-estimate").textContent = "Za samodejno meritev uporabi ostro fotografijo od spredaj, s kamero v višini oči.";
-    return;
-  }
-
-  const categories = measuredTraits.flatMap(trait => Array.from($(trait).options)
-    .filter(option => option.value === measurement[trait])
-    .map(option => option.textContent.toLowerCase()));
-  const estimate = categories.length ? " Približna ocena: " + categories.join(", ") + "." : "";
-  const measuredCount = analysis.measuredCount;
-  $("nose-estimate").textContent = (measuredCount > 1
-    ? "Združene mere iz " + measuredCount + " posnetkov."
-    : "Približne mere iz enega posnetka.") + estimate;
-  for (const [id, ratio] of [
-    ["nose-relative-width", measurement.widthToFace],
-    ["nose-relative-length", measurement.lengthToFace],
-    ["nose-width-length", measurement.widthToLength],
-  ]) {
-    $(id).textContent = Number.isFinite(ratio) ? percent.format(ratio) : "—";
-  }
-}
-
 function renderPreview() {
   const shot = analysis.shots[Number($("preview-photo").value)];
   canvas.width = shot.canvas.width;
   canvas.height = shot.canvas.height;
   context.drawImage(shot.canvas, 0, 0);
-
-  const { geometry } = shot;
-  $("nose-guide-toggle").hidden = !geometry;
-  const overlay = $("nose-guides");
-  overlay.hidden = !geometry || !$("show-nose-guides").checked;
-  if (!geometry) return;
-  overlay.width = canvas.width;
-  overlay.height = canvas.height;
-  const drawing = overlay.getContext("2d");
-  drawing.lineWidth = Math.max(3, canvas.width / 190);
-  drawing.lineCap = "round";
-  for (const [dimension, color] of [["width", "#c9efa1"], ["length", "#a9dcfb"]]) {
-    const [start, end] = geometry.guides[dimension];
-    drawing.strokeStyle = color;
-    drawing.beginPath();
-    drawing.moveTo(start.x, start.y);
-    drawing.lineTo(end.x, end.y);
-    drawing.stroke();
-  }
 }
 
-function showMeasuredComparison(match) {
-  const measured = analysis.referenceGeometry[match.path];
-  const dimensions = [];
-  if (match.noseGeometry.width) {
-    dimensions.push("širina/obraz " + percent.format(measured.widthToFace));
-  }
-  if (match.noseGeometry.length) {
-    dimensions.push("dolžina/koren–brada " + percent.format(measured.lengthToFace));
-  }
-  const comparison = document.createElement("small");
-  comparison.className = "match-comparisons";
-  comparison.textContent = "Mere na referenci: " + dimensions.join(" · ");
-  return comparison;
-}
 
 function appendMatches() {
   const fragment = document.createDocumentFragment();
@@ -171,7 +97,12 @@ function appendMatches() {
     description.rel = "noopener noreferrer";
     description.textContent = match.name;
     details.append(description);
-    if (match.noseGeometry) details.append(showMeasuredComparison(match));
+    if (match.regionBonus >= 0.005) {
+      const location = document.createElement("small");
+      location.className = "match-comparisons";
+      location.textContent = "Prednost območja +" + number.format(match.regionBonus) + " točke";
+      details.append(location);
+    }
     if (match.comparisons.length) {
       const compared = document.createElement("small");
       compared.className = "match-comparisons";
@@ -198,25 +129,20 @@ function appendMatches() {
 
 function showGroup() {
   if (!analysis) return;
-  const { query, index, traits, geometry, referenceGeometry } = analysis;
-  const observed = Object.fromEntries(Object.keys(traitLabels).map(trait => {
-    const value = $(trait).value;
-    return [trait, value === "auto" ? geometry?.[trait] : value];
-  }));
-  const manualNoseTraits = new Set(measuredTraits.filter(trait => $(trait).value !== "auto"));
-  matches = rank(query, index, $("group").value, traits, observed, { geometry, referenceGeometry, manualNoseTraits });
-  const measured = matches.filter(match => match.noseGeometry).length;
-  $("geometry-status").textContent = measured
-    ? "Primerjava mer nosu neposredno s fotografijo pri " + measured + " od " + matches.length + " zadetkov."
-    : "";
-  $("geometry-status").hidden = !measured;
+  const { query, index, traits, locations } = analysis;
+  const observed = Object.fromEntries(Object.keys(traitLabels).map(trait => [trait, $(trait).value]));
+  matches = rank(query, index, $("group").value, traits, observed, { region, locations });
+  $("location-comparison").hidden = !region;
+  $("location-comparison").textContent = locations
+    ? "Upoštevana je bližina izbranega območja."
+    : "Podatki o območjih trenutno niso dosegljivi.";
   const compared = matches.filter(match => match.comparisons.length).length;
   let summary = "Za primerjavo z opisi izberi vsaj eno vidno lastnost.";
   if (!traits) {
     summary = "Opisi trenutno niso dosegljivi.";
   } else if (compared) {
     summary = "Primerjava z opisom pri " + compared + " od " + matches.length + " zadetkov.";
-  } else if (Object.entries(observed).some(([trait, value]) => value && $(trait).value !== "auto")) {
+  } else if (Object.values(observed).some(Boolean)) {
     summary = "Za izbrane lastnosti v opisih ni podatkov.";
   }
   $("trait-status").textContent = summary;
@@ -260,24 +186,23 @@ async function inspectPhoto(photo, api, existing, withTraits) {
       canvas: photo,
       descriptor: face.descriptor,
       query: normalize(face.descriptor),
-      geometry: estimateNoseGeometry(face.landmarks, photo),
       maleProbability: face.gender === "male" ? face.genderProbability : 1 - face.genderProbability,
       eyeColor: withTraits ? estimatePhotoTraits(photo, face.landmarks).eyeColor : undefined,
     },
   };
 }
 
-function presentAnalysis(shots, { index, traits, referenceGeometry }, keepSettings) {
+function presentAnalysis(shots, { index, traits, locations }, keepSettings) {
   const preview = keepSettings ? Number($("preview-photo").value) : 0;
   if (!keepSettings) {
     overrides.clear();
     for (const trait of Object.keys(traitLabels)) $(trait).value = "";
   }
-  analysis = { shots, index, traits, referenceGeometry, ...combinePhotos(shots) };
-  const { group, geometry, eyeColor } = analysis;
+  analysis = { shots, index, traits, locations, ...combinePhotos(shots) };
+  const { group, eyeColor } = analysis;
   if (!overrides.has("group")) $("group").value = group;
   $("estimate").textContent = "Ocenjena skupina " + group + " – " + groupNames[group] + ".";
-  presentNose(geometry, Boolean(traits), Boolean(referenceGeometry));
+  $("nose-controls").hidden = !traits;
 
   $("trait-controls").hidden = !traits;
   if (traits) {
@@ -373,14 +298,14 @@ $("first-only").addEventListener("click", () => {
   presentAnalysis(analysis.shots.slice(0, 1), analysis, true);
   $("status").textContent = "Primerjava končana.";
 });
-$("show-nose-guides").addEventListener("change", event => {
-  $("nose-guides").hidden = !event.target.checked;
-});
 for (const field of ["group", ...Object.keys(traitLabels)]) {
   $(field).addEventListener("change", () => {
-    if ($(field).value === "auto") overrides.delete(field);
-    else overrides.add(field);
+    overrides.add(field);
     showGroup();
   });
 }
 $("more").addEventListener("click", appendMatches);
+void setupRegionPicker(next => {
+  region = next;
+  showGroup();
+});

@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Primerjaj selfie z referenčnimi obrazi.">
   <title>Faceform · Primerjava obrazov</title>
-  <link rel="stylesheet" href="./style.css?v=photos">
+  <link rel="stylesheet" href="./style.css?v=region">
   <script defer src="https://cdn.jsdelivr.net/gh/sidstuff/phenotypes@2bcde916dcf854d2606959c745a9d13a1055ee43/face-api.min.js"></script>
-  <script type="module" src="./app.mjs?v=photos"></script>
+  <script type="module" src="./app.mjs?v=region"></script>
 </head>
 <body>
   <main>
@@ -17,14 +17,13 @@
     </header>
     <section class="intro">
       <h1>Poišči najbolj<br><em>podoben obraz.</em></h1>
-      <p>Izberi enega do tri selfije iste osebe. Faceform združi meritve in prikaže najbolj podobne referenčne obraze.</p>
+      <p>Izberi enega do tri selfije iste osebe. Faceform združi podatke s posnetkov in prikaže najbolj podobne referenčne obraze.</p>
     </section>
     <div class="workspace">
       <section class="panel">
         <h2>Selfie</h2>
         <div class="preview">
           <canvas id="preview" width="600" height="460" aria-label="Izbrana fotografija"></canvas>
-          <canvas id="nose-guides" aria-hidden="true" hidden></canvas>
           <div class="placeholder" id="placeholder">
             <p>Izberi dobro osvetljeno fotografijo s pogledom naravnost.</p>
             <button type="button" id="choose">Izberi fotografijo</button>
@@ -43,44 +42,62 @@
           <select id="preview-photo"></select>
           <button id="first-only" type="button" class="secondary">Uporabi samo prvi posnetek</button>
         </div>
-        <fieldset id="nose-controls" class="analysis-fields" hidden>
-          <legend>Mere in oblika nosu</legend>
-          <p id="nose-estimate" class="note"></p>
-          <div id="nose-metrics" hidden>
-            <dl class="nose-metrics">
-              <div><dt>Širina glede na obraz</dt><dd id="nose-relative-width"></dd></div>
-              <div><dt>Dolžina glede na razdaljo do brade</dt><dd id="nose-relative-length"></dd></div>
-              <div><dt>Širina glede na dolžino nosu</dt><dd id="nose-width-length"></dd></div>
-            </dl>
+        <fieldset class="analysis-fields">
+          <legend>Približno območje</legend>
+          <p class="note">Po želji označi, od kod si. Bližnje reference iz zgodovinskega atlasa lahko dobijo do 2 dodatni točki.</p>
+          <canvas id="region-map" width="960" height="387" role="img" aria-label="Zemljevid sveta za označitev območja. Območje lahko izbereš tudi na spodnjem seznamu." hidden></canvas>
+          <div class="region-actions">
+            <label for="region-preset">Izberi območje</label>
+            <select id="region-preset">
+              <option value="">Izberi na zemljevidu ali seznamu</option>
+              <option value="15,45">Slovenija in okolica</option>
+              <option value="15,50">Srednja Evropa</option>
+              <option value="25,45">Jugovzhodna Evropa</option>
+              <option value="30,55">Vzhodna Evropa</option>
+              <option value="0,50">Zahodna Evropa</option>
+              <option value="20,60">Severna Evropa</option>
+              <option value="15,30">Severna Afrika</option>
+              <option value="20,5">Srednja Afrika</option>
+              <option value="25,-25">Južna Afrika</option>
+              <option value="45,30">Bližnji vzhod</option>
+              <option value="70,45">Srednja Azija</option>
+              <option value="80,25">Južna Azija</option>
+              <option value="120,35">Vzhodna Azija</option>
+              <option value="110,10">Jugovzhodna Azija</option>
+              <option value="-100,45">Severna Amerika</option>
+              <option value="-90,15">Srednja Amerika</option>
+              <option value="-60,-15">Južna Amerika</option>
+              <option value="145,-20">Oceanija</option>
+            </select>
+            <button type="button" class="secondary" id="region-clear" hidden>Počisti</button>
           </div>
-          <label id="nose-guide-toggle" class="nose-toggle"><input type="checkbox" id="show-nose-guides" checked> Prikaži merilni črti na fotografiji</label>
-          <div id="nose-traits">
-            <div class="trait-fields">
-              <label for="noseWidth">Relativna širina nosu</label>
-              <select id="noseWidth">
-                <option value="auto">Samodejno</option>
-                <option value="">Ne upoštevaj</option>
-                <option value="narrow">Ozek</option>
-                <option value="medium">Srednje širok</option>
-                <option value="wide">Širok</option>
-              </select>
-              <label for="noseLength">Relativna dolžina nosu</label>
-              <select id="noseLength">
-                <option value="auto">Samodejno</option>
-                <option value="">Ne upoštevaj</option>
-                <option value="short">Kratek</option>
-                <option value="medium">Srednje dolg</option>
-                <option value="long">Dolg</option>
-              </select>
-              <label for="noseProfile" id="nose-profile-label">Oblika nosu s strani</label>
-              <select id="noseProfile">
-                <option value="">Ne upoštevaj</option>
-                <option value="straight">Raven</option>
-                <option value="convex">Izbočen</option>
-                <option value="concave">Vbočen</option>
-              </select>
-            </div>
-            <p id="nose-profile-note" class="note nose-profile-note">Obliko nosu izberi ročno po pogledu s strani.</p>
+          <p class="note region-status" id="region-status" role="status">Območje ni izbrano.</p>
+        </fieldset>
+        <fieldset id="nose-controls" class="analysis-fields" hidden>
+          <legend>Lastnosti nosu</legend>
+          <p class="note">Izberi lastnosti za primerjavo z opisi referenc.</p>
+          <div class="trait-fields">
+            <label for="noseWidth">Relativna širina nosu</label>
+            <select id="noseWidth">
+              <option value="">Ne upoštevaj</option>
+              <option value="narrow">Ozek</option>
+              <option value="medium">Srednje širok</option>
+              <option value="wide">Širok</option>
+            </select>
+            <label for="noseLength">Relativna dolžina nosu</label>
+            <select id="noseLength">
+              <option value="">Ne upoštevaj</option>
+              <option value="short">Kratek</option>
+              <option value="medium">Srednje dolg</option>
+              <option value="long">Dolg</option>
+            </select>
+            <label for="noseProfile">Oblika nosu s strani</label>
+            <select id="noseProfile">
+              <option value="">Ne upoštevaj</option>
+              <option value="straight">Raven</option>
+              <option value="convex">Izbočen</option>
+              <option value="concave">Vbočen</option>
+            </select>
           </div>
         </fieldset>
         <fieldset id="trait-controls" class="analysis-fields" hidden>
@@ -126,8 +143,8 @@
             <option value="f">f – ženska</option>
             <option value="m">m – moška</option>
           </select>
-          <p class="note">Ocena združuje podobnost obraza, mere nosu in lastnosti iz opisov. Rezultati ne določajo porekla.</p>
-          <p id="geometry-status" class="note" role="status" hidden></p>
+          <p class="note">Ocena združuje podobnost obraza, izbrane lastnosti in bližino območja, če ga označiš. Rezultati ne določajo porekla.</p>
+          <p id="location-comparison" class="note" role="status" hidden></p>
           <p id="trait-status" class="note" role="status"></p>
           <ol id="matches"></ol>
           <button type="button" class="secondary" id="more" hidden>Prikaži več zadetkov</button>
@@ -137,6 +154,8 @@
     <footer>
       <a href="https://github.com/sidstuff/phenotypes">Referenčne slike in modeli</a>
       <a href="https://phenotypes.net/about">Vir opisov lastnosti</a>
+      <a href="https://phenotypes.net/">Zgodovinska območja</a>
+      <a href="https://www.naturalearthdata.com/about/">Podlaga zemljevida</a>
     </footer>
   </main>
 </body>
