@@ -7,7 +7,7 @@
   <title>Faceform · Primerjava obrazov</title>
   <link rel="stylesheet" href="./style.css?v=nose">
   <script defer src="https://cdn.jsdelivr.net/gh/sidstuff/phenotypes@2bcde916dcf854d2606959c745a9d13a1055ee43/face-api.min.js"></script>
-  <script type="module" src="./app.mjs?v=nose"></script>
+  <script type="module" src="./app.mjs?v=proportions"></script>
 </head>
 <body>
   <main>
@@ -51,6 +51,7 @@
             <div class="trait-fields">
               <label for="noseWidth">Relativna širina nosu</label>
               <select id="noseWidth">
+                <option value="auto">Samodejno</option>
                 <option value="">Ne upoštevaj</option>
                 <option value="narrow">Ozek</option>
                 <option value="medium">Srednje širok</option>
@@ -58,12 +59,13 @@
               </select>
               <label for="noseLength">Relativna dolžina nosu</label>
               <select id="noseLength">
+                <option value="auto">Samodejno</option>
                 <option value="">Ne upoštevaj</option>
                 <option value="short">Kratek</option>
                 <option value="medium">Srednje dolg</option>
                 <option value="long">Dolg</option>
               </select>
-              <label for="noseProfile">Oblika nosu s strani</label>
+              <label for="noseProfile" id="nose-profile-label">Oblika nosu s strani</label>
               <select id="noseProfile">
                 <option value="">Ne upoštevaj</option>
                 <option value="straight">Raven</option>
@@ -71,7 +73,7 @@
                 <option value="concave">Vbočen</option>
               </select>
             </div>
-            <p class="note nose-profile-note">Obliko nosu izberi ročno po pogledu s strani.</p>
+            <p id="nose-profile-note" class="note nose-profile-note">Obliko nosu izberi ročno po pogledu s strani.</p>
           </div>
         </fieldset>
         <fieldset id="trait-controls" class="analysis-fields" hidden>
@@ -117,7 +119,8 @@
             <option value="f">f – ženska</option>
             <option value="m">m – moška</option>
           </select>
-          <p class="note">Ocena upošteva podobnost obraza in vidne lastnosti, ki jih lahko primerjamo z opisom. Rezultati ne določajo porekla.</p>
+          <p class="note">Ocena združuje podobnost obraza, mere nosu in lastnosti iz opisov. Rezultati ne določajo porekla.</p>
+          <p id="geometry-status" class="note" role="status" hidden></p>
           <p id="trait-status" class="note" role="status"></p>
           <ol id="matches"></ol>
           <button type="button" class="secondary" id="more" hidden>Prikaži več zadetkov</button>
