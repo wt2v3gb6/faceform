@@ -3,47 +3,6 @@ const colors = {
   cheek: "#9ce5f6",
   forehead: "#ffd27a",
 };
-const visionBase = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.32";
-const modelPath = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
-// The Face Landmarker oval, divided at the temples for the two line styles.
-const jawIndices = [127, 234, 93, 132, 58, 172, 136, 150, 149, 176, 148, 152,
-  377, 400, 378, 379, 365, 397, 288, 361, 323, 454, 356];
-const foreheadIndices = [356, 389, 251, 284, 332, 297, 338, 10, 109, 67, 103,
-  54, 21, 162, 127];
-let landmarker;
-
-export async function detectFaceOutline(photo, landmarks) {
-  landmarker ??= (async () => {
-    const { FaceLandmarker, FilesetResolver } = await import(`${visionBase}/vision_bundle.mjs`);
-    const vision = await FilesetResolver.forVisionTasks(`${visionBase}/wasm`);
-    return FaceLandmarker.createFromOptions(vision, {
-      baseOptions: { modelAssetPath: modelPath },
-      runningMode: "IMAGE",
-    });
-  })().catch(() => {
-    landmarker = undefined;
-    return undefined;
-  });
-  const model = await landmarker;
-  if (!model) return undefined;
-
-  try {
-    const [mesh] = model.detect(photo).faceLandmarks;
-    if (!mesh) return undefined;
-    const pixel = index => ({ x: mesh[index].x * photo.width, y: mesh[index].y * photo.height });
-    const span = Math.hypot(landmarks[45].x - landmarks[36].x, landmarks[45].y - landmarks[36].y);
-    const sameFace = [[33, 36], [263, 45]].every(([meshIndex, originalIndex]) => {
-      const { x, y } = pixel(meshIndex);
-      const eye = landmarks[originalIndex];
-      return Math.hypot(x - eye.x, y - eye.y) < 0.24 * span;
-    });
-    if (!sameFace) return undefined;
-    return { jaw: jawIndices.map(pixel), forehead: foreheadIndices.map(pixel), foreheadDot: pixel(151) };
-  } catch {
-    return undefined;
-  }
-}
-
 function between(a, b, weight = 0.5) {
   return { x: a.x + (b.x - a.x) * weight, y: a.y + (b.y - a.y) * weight };
 }
@@ -67,10 +26,18 @@ function dot(context, point, size, color) {
   context.stroke();
 }
 
-function trace(context, path) {
+function trace(context, path, previous = path[0], next = path.at(-1)) {
   context.beginPath();
   context.moveTo(path[0].x, path[0].y);
-  for (const point of path.slice(1)) context.lineTo(point.x, point.y);
+  // Interpolate through each point, using the adjacent segment for its tangent.
+  for (let i = 0; i < path.length - 1; i++) {
+    const a = i > 0 ? path[i - 1] : previous;
+    const b = path[i];
+    const c = path[i + 1];
+    const d = path[i + 2] ?? next;
+    context.bezierCurveTo(b.x + (c.x - a.x) / 6, b.y + (c.y - a.y) / 6,
+      c.x - (d.x - b.x) / 6, c.y - (d.y - b.y) / 6, c.x, c.y);
+  }
 }
 
 export function drawFaceMarkers(canvas, points, outline) {
@@ -99,12 +66,12 @@ export function drawFaceMarkers(canvas, points, outline) {
   context.lineCap = "round";
   context.lineJoin = "round";
   // Keep the central jaw markers when the oval cannot be estimated reliably.
-  trace(context, outline?.jaw ?? points.slice(5, 12));
+  trace(context, outline?.jaw ?? points.slice(5, 12), outline?.forehead.at(-2), outline?.forehead[1]);
   stroke(context, colors.outline, size);
 
   if (outline) {
     context.setLineDash([4 * size, 3 * size]);
-    trace(context, outline.forehead);
+    trace(context, outline.forehead, outline.jaw.at(-2), outline.jaw[1]);
     stroke(context, colors.forehead, size);
     context.setLineDash([]);
     dot(context, outline.foreheadDot, size, colors.forehead);

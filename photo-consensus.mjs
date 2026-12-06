@@ -1,4 +1,4 @@
-import { normalize } from "./matching.mjs?v=skin";
+import { normalize } from "./matching.mjs?v=outline-shape";
 
 function majority(values) {
   const known = values.filter(Boolean);
@@ -13,10 +13,15 @@ export function combinePhotos(photos) {
     const candidate = photo.measurements;
     return candidate && (!best || candidate.quality > best.quality) ? candidate : best;
   }, undefined);
+  const outline = photos.reduce((best, photo) => {
+    const candidate = photo.outline?.shape;
+    return candidate && (!best || candidate.quality > best.quality) ? candidate : best;
+  }, undefined);
   return {
     query,
     group: maleTotal >= photos.length / 2 ? "m" : "f",
     eyeColor: majority(photos.map(photo => photo.eyeColor)),
     measurements,
+    outline,
   };
 }

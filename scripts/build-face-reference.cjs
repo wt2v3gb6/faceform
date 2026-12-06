@@ -1,5 +1,5 @@
 // Use an expanded phenotypes-master archive, Microsoft Edge and Playwright.
-// node scripts/build-face-reference.cjs <archive-dir> [diagnostics-output.json] [--skin]
+// node scripts/build-face-reference.cjs <archive-dir> [diagnostics-output.json] [--skin|--outline]
 const fs = require("node:fs/promises");
 const http = require("node:http");
 const path = require("node:path");
@@ -11,10 +11,17 @@ const output = path.join(root, "face-reference.json");
 const measurementModule = path.join(root, "face-measurements.mjs");
 const skinModule = path.join(root, "skin-tone.mjs");
 
-async function loadWorkers(browser, url, descriptors) {
+async function loadWorkers(browser, url, descriptors, outlineOnly) {
   return Promise.all(Array.from({ length: 3 }, async () => {
     const page = await browser.newPage();
     await page.goto(url);
+    if (outlineOnly) {
+      await page.evaluate(async () => {
+        const { loadFaceOutlineModel } = await import("/face-outline.mjs");
+        if (!await loadFaceOutlineModel()) throw new Error("Could not load the face outline model");
+      });
+      return page;
+    }
     await page.evaluate(async descriptors => {
       const { nets } = window.faceapi;
       const models = [
@@ -28,11 +35,12 @@ async function loadWorkers(browser, url, descriptors) {
   }));
 }
 
-async function inspect(page, tasks, skinOnly) {
-  return page.evaluate(async ({ tasks, skinOnly }) => {
+async function inspect(page, tasks, skinOnly, outlineOnly) {
+  return page.evaluate(async ({ tasks, skinOnly, outlineOnly }) => {
     const results = [];
     const measureSkin = skinOnly ? (await import("/skin-tone.mjs")).estimateSkinTone : undefined;
-    const measureVariant = !skinOnly && tasks.some(task => task.variant)
+    const measureOutline = outlineOnly ? (await import("/face-outline.mjs")).detectFaceOutline : undefined;
+    const measureVariant = !skinOnly && !outlineOnly && tasks.some(task => task.variant)
       ? (await import("/face-measurements.mjs")).estimateFaceMeasurements : undefined;
     for (const { file, variant } of tasks) {
       const image = new Image();
@@ -63,6 +71,12 @@ async function inspect(page, tasks, skinOnly) {
         context.drawImage(image, 0, 0, canvas.width, canvas.height);
       }
 
+      if (measureOutline) {
+        const outline = await measureOutline(canvas);
+        if (outline?.shape) results.push({ file, variant, shape: outline.shape });
+        continue;
+      }
+
       const detector = window.faceapi.detectAllFaces(canvas).withFaceLandmarks();
       const faces = await (variant ? detector.withFaceDescriptors() : detector);
       if (faces.length !== 1) continue;
@@ -76,16 +90,16 @@ async function inspect(page, tasks, skinOnly) {
       });
     }
     return results;
-  }, { tasks, skinOnly });
+  }, { tasks, skinOnly, outlineOnly });
 }
 
-async function collect(pages, tasks, skinOnly = false) {
+async function collect(pages, tasks, skinOnly = false, outlineOnly = false) {
   const results = [];
   const batchSize = 12;
   for (let i = 0; i < tasks.length; i += pages.length * batchSize) {
     const batches = await Promise.all(pages.map((page, j) => {
       const offset = i + j * batchSize;
-      return inspect(page, tasks.slice(offset, offset + batchSize), skinOnly);
+      return inspect(page, tasks.slice(offset, offset + batchSize), skinOnly, outlineOnly);
     }));
     results.push(...batches.flat());
     console.log("Detected %d faces in %d of %d photos", results.length,
@@ -96,7 +110,8 @@ async function collect(pages, tasks, skinOnly = false) {
 
 async function main() {
   const skinOnly = process.argv.includes("--skin");
-  const [archiveDirectory, diagnosticsPath] = process.argv.slice(2).filter(argument => argument !== "--skin");
+  const outlineOnly = process.argv.includes("--outline");
+  const [archiveDirectory, diagnosticsPath] = process.argv.slice(2).filter(argument => !["--skin", "--outline"].includes(argument));
   if (!archiveDirectory) throw new Error("Provide the expanded phenotypes-master archive path.");
   const archive = path.resolve(archiveDirectory);
   const rows = JSON.parse(await fs.readFile(path.join(root, "references.json"), "utf8"));
@@ -105,6 +120,7 @@ async function main() {
     ["/face-api.min.js", path.join(archive, "face-api.min.js")],
     ["/face-measurements.mjs", measurementModule],
     ["/skin-tone.mjs", skinModule],
+    ["/face-outline.mjs", path.join(root, "face-outline.mjs")],
   ]);
   for (const file of files) browserFiles.set("/faces/" + file, path.join(archive, "faces", file));
   for (const model of await fs.readdir(path.join(archive, "models"))) {
@@ -134,8 +150,24 @@ async function main() {
     const browser = await chromium.launch({ channel: "msedge" });
     try {
       const url = "http://127.0.0.1:" + server.address().port;
-      const pages = await loadWorkers(browser, url, Boolean(diagnosticsPath));
-      const raw = await collect(pages, files.map(file => ({ file, variant: 0 })), skinOnly);
+      const pages = await loadWorkers(browser, url, Boolean(diagnosticsPath), outlineOnly);
+      const raw = await collect(pages, files.map(file => ({ file, variant: 0 })), skinOnly, outlineOnly);
+      if (outlineOnly) {
+        if (!raw.length) throw new Error("No suitable reference outlines.");
+        const lines = raw.map(({ file, shape }) => {
+          const record = JSON.stringify(shape, (_, value) => typeof value === "number" ? Number(value.toFixed(5)) : value);
+          return "  " + JSON.stringify(file) + ": " + record;
+        });
+        await fs.writeFile(path.join(root, "outline-reference.json"), "{\n" + lines.join(",\n") + "\n}\n");
+        console.log("Wrote %d valid outlines from %d reference photos", raw.length, files.length);
+        if (diagnosticsPath) {
+          const sample = files.filter((_, i) => i % 23 < 2);
+          const variants = sample.flatMap(file => [1, 2, 3].map(variant => ({ file, variant })));
+          const checks = await collect(pages, variants, false, true);
+          await fs.writeFile(diagnosticsPath, JSON.stringify(checks));
+        }
+        return;
+      }
       if (skinOnly) {
         const tones = raw.flatMap(({ file, skinTone }) => skinTone ? [[file, {
           lightness: Number(skinTone.lightness.toFixed(2)),

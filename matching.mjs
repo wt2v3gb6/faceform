@@ -98,8 +98,25 @@ function compareSkinTone(query, reference) {
   return { agreement, adjustment };
 }
 
+const outlineWeights = [0.6, 0.8, 1, 1, 1.15, 1.15, 1, 0.8];
+const outlineWeightSum = outlineWeights.reduce((sum, weight) => sum + weight, 0);
+
+function compareOutlines(query, reference) {
+  if (query?.widths?.length !== outlineWeights.length || reference?.widths?.length !== outlineWeights.length) return undefined;
+  const confidence = Math.min(query.quality, reference.quality);
+  if (!(confidence > 0)) return undefined;
+  const squaredDistance = outlineWeights.reduce((sum, weight, i) =>
+    sum + weight * (query.widths[i] - reference.widths[i]) ** 2, 0) / outlineWeightSum;
+  if (!Number.isFinite(squaredDistance)) return undefined;
+  const agreement = Math.exp(-0.5 * squaredDistance / 0.052 ** 2);
+  const adjustment = 8 * Math.min(1, confidence) * (agreement >= 0.6
+    ? (agreement - 0.6) / 0.4
+    : (agreement - 0.6) / 0.6);
+  return { agreement, adjustment };
+}
+
 export function rank(query, references, group, descriptions = {}, observed = {}, options = {}) {
-  const { region, locations, measurements, referenceMeasurements, skinTone, referenceSkin } = options;
+  const { region, locations, measurements, referenceMeasurements, skinTone, referenceSkin, outline, referenceOutlines } = options;
   return references.filter(reference => reference.group === group).map(reference => {
     const cosine = query.reduce((sum, value, i) => sum + value * reference.vector[i], 0);
     const key = reference.path.slice(0, -5);
@@ -107,15 +124,17 @@ export function rank(query, references, group, descriptions = {}, observed = {},
     const shape = compareProportions(measurements, referenceMeasurements?.[reference.path]);
     const skin = compareSkinTone(skinTone, referenceSkin?.[reference.path]);
     const skinAdjustment = skin?.adjustment ?? 0;
-    const positive = bonus + shape.bonus + Math.max(0, skinAdjustment);
+    const silhouette = compareOutlines(outline, referenceOutlines?.[reference.path]);
+    const outlineAdjustment = silhouette?.adjustment ?? 0;
+    const positive = bonus + shape.bonus + Math.max(0, skinAdjustment) + Math.max(0, outlineAdjustment);
     const base = Math.min(100, Math.max(0, cosine * 100));
     const remaining = 100 - base;
     const boost = positive > 0 ? remaining * positive / (remaining + positive) : 0;
-    const negative = penalty + shape.penalty + Math.max(0, -skinAdjustment);
+    const negative = penalty + shape.penalty + Math.max(0, -skinAdjustment) + Math.max(0, -outlineAdjustment);
     const appearance = (base + boost) * (1 - negative / 100);
     const regionBonus = areaBoost(region, locations?.[key], appearance);
     const score = appearance + regionBonus;
     return { ...reference, similarity: score, score, cosine, comparisons, proportions: shape.comparisons,
-      skinAgreement: skin?.agreement, regionBonus };
+      skinAgreement: skin?.agreement, outlineAgreement: silhouette?.agreement, regionBonus };
   }).sort((a, b) => b.score - a.score || b.cosine - a.cosine);
 }

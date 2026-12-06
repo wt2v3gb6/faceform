@@ -1,10 +1,11 @@
-import { normalize, parseReferences, rank } from "./matching.mjs?v=skin";
+import { normalize, parseReferences, rank } from "./matching.mjs?v=outline-shape";
 import { estimatePhotoTraits } from "./photo-traits.mjs";
 import { estimateFaceMeasurements } from "./face-measurements.mjs";
-import { combinePhotos } from "./photo-consensus.mjs?v=skin";
+import { combinePhotos } from "./photo-consensus.mjs?v=outline-shape";
 import { setupRegionPicker } from "./region-map.mjs?v=map-only";
 import { combineSkinTones, estimateSkinTone, skinToneBand, skinToneBands } from "./skin-tone.mjs";
-import { detectFaceOutline, drawFaceMarkers } from "./face-markers.mjs?v=face-oval";
+import { drawFaceMarkers } from "./face-markers.mjs?v=outline-shape";
+import { detectFaceOutline, loadFaceOutlineModel } from "./face-outline.mjs?v=outline-shape";
 
 const $ = id => document.getElementById(id);
 const canvas = $("preview");
@@ -50,6 +51,7 @@ function loadResources() {
   resources ??= (async () => {
     const api = window.faceapi;
     if (!api) throw new Error("Missing face-api");
+    void loadFaceOutlineModel();
     const models = "https://raw.githubusercontent.com/sidstuff/phenotypes/2bcde916dcf854d2606959c745a9d13a1055ee43/models";
     const references = (async () => {
       const response = await fetch("./references.json");
@@ -72,18 +74,23 @@ function loadResources() {
       if (!response.ok) throw new Error("Could not load reference skin samples");
       return response.json();
     }).catch(() => undefined);
-    const [index, traits, locations, referenceMeasurements, referenceSkin] = await Promise.all([
+    const outlineSamples = fetch("./outline-reference.json?v=outline-shape").then(response => {
+      if (!response.ok) throw new Error("Could not load reference outlines");
+      return response.json();
+    }).catch(() => undefined);
+    const [index, traits, locations, referenceMeasurements, referenceSkin, referenceOutlines] = await Promise.all([
       references,
       descriptions,
       geography,
       faceMeasures,
       skinSamples,
+      outlineSamples,
       api.nets.ssdMobilenetv1.loadFromUri(models),
       api.nets.faceLandmark68Net.loadFromUri(models),
       api.nets.faceRecognitionNet.loadFromUri(models),
       api.nets.ageGenderNet.loadFromUri(models),
     ]);
-    return { api, index, traits, locations, referenceMeasurements, referenceSkin };
+    return { api, index, traits, locations, referenceMeasurements, referenceSkin, referenceOutlines };
   })().catch(error => {
     resources = undefined;
     throw error;
@@ -115,10 +122,6 @@ function renderPreview() {
   faceMarkers.width = canvas.width;
   faceMarkers.height = canvas.height;
   drawFaceMarkers(faceMarkers, shot.landmarks, shot.outline);
-  shot.outlineRequest ??= detectFaceOutline(shot.canvas, shot.landmarks).then(outline => {
-    shot.outline = outline;
-    if (analysis.shots[previewIndex] === shot) drawFaceMarkers(faceMarkers, shot.landmarks, outline);
-  });
   $("marker-controls").hidden = false;
   for (const slot of photoSlots) {
     const index = Number(slot.dataset.photoSlot);
@@ -226,6 +229,12 @@ function appendMatches() {
       tone.textContent = match.skinAgreement >= 0.8 ? "Podoben ton kože" : "Ton kože odstopa";
       details.append(tone);
     }
+    if (match.outlineAgreement >= 0.8 || match.outlineAgreement <= 0.32) {
+      const outline = document.createElement("small");
+      outline.className = "match-comparisons";
+      outline.textContent = match.outlineAgreement >= 0.8 ? "Podoben obris obraza" : "Obris obraza odstopa";
+      details.append(outline);
+    }
     if (match.comparisons.length) {
       const compared = document.createElement("small");
       compared.className = "match-comparisons";
@@ -251,15 +260,19 @@ function appendMatches() {
 
 function showGroup() {
   if (!analysis) return;
-  const { query, index, traits, locations, measurements, referenceMeasurements, referenceSkin } = analysis;
+  const { query, index, traits, locations, measurements, referenceMeasurements, referenceSkin, outline, referenceOutlines } = analysis;
   const observed = Object.fromEntries(Object.keys(traitLabels).map(trait => [trait, $(trait).value]));
   const manualTone = skinToneBands.find(band => band.value === skinSelect.value);
   const skinTone = skinSelect.value === "auto" ? analysis.skinTone
     : manualTone && { lightness: manualTone.center, quality: 1 };
   matches = rank(query, index, referenceGroup, traits, observed, {
-    region, locations, measurements, referenceMeasurements, skinTone, referenceSkin,
+    region, locations, measurements, referenceMeasurements, skinTone, referenceSkin, outline, referenceOutlines,
   });
   showProportions(analysis);
+  $("outline-comparison").textContent = referenceOutlines
+    ? outline ? "Upoštevan je obris čela, lic, čeljusti in brade z najjasnejšega posnetka od spredaj."
+      : "Obris za primerjavo ni dovolj zanesljiv. Najbolje deluje celoten obraz na posnetku od spredaj."
+    : "Referenčni obrisi trenutno niso dosegljivi.";
   $("location-comparison").hidden = !region;
   $("location-comparison").textContent = locations
     ? "Upoštevana je bližina izbranega območja."
@@ -319,17 +332,18 @@ async function inspectPhoto(photo, api, existing, withTraits) {
       eyeColor: withTraits ? estimatePhotoTraits(photo, face.landmarks).eyeColor : undefined,
       skinTone: estimateSkinTone(photo, face.landmarks),
       measurements: estimateFaceMeasurements(face.landmarks, photo),
+      outline: await detectFaceOutline(photo, face.landmarks.positions),
     },
   };
 }
 
-function presentAnalysis(shots, { index, traits, locations, referenceMeasurements, referenceSkin }, keepSettings) {
+function presentAnalysis(shots, { index, traits, locations, referenceMeasurements, referenceSkin, referenceOutlines }, keepSettings) {
   if (!keepSettings) {
     overrides.clear();
     for (const trait of Object.keys(traitLabels)) $(trait).value = "";
     skinSelect.value = "auto";
   }
-  analysis = { shots, index, traits, locations, referenceMeasurements, referenceSkin,
+  analysis = { shots, index, traits, locations, referenceMeasurements, referenceSkin, referenceOutlines,
     skinTone: combineSkinTones(shots), ...combinePhotos(shots) };
   const { group, eyeColor } = analysis;
   if (!overrides.has("group")) referenceGroup = group;
