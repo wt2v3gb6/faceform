@@ -3,6 +3,7 @@ const colors = {
   cheek: "#9ce5f6",
   forehead: "#ffd27a",
 };
+const sideInsetWeights = [1, 0.95, 0.75, 0.48, 0.20];
 
 function between(a, b, weight = 0.5) {
   return { x: a.x + (b.x - a.x) * weight, y: a.y + (b.y - a.y) * weight };
@@ -32,9 +33,7 @@ export function drawFaceMarkers(canvas, points) {
   context.clearRect(0, 0, canvas.width, canvas.height);
   if (!points || points.length < 46) return;
 
-  const firstSide = points[0];
-  const secondSide = points[16];
-  const width = Math.hypot(secondSide.x - firstSide.x, secondSide.y - firstSide.y);
+  const width = Math.hypot(points[16].x - points[0].x, points[16].y - points[0].y);
   const eyeA = between(points[36], points[39]);
   const eyeB = between(points[42], points[45]);
   const span = Math.hypot(eyeB.x - eyeA.x, eyeB.y - eyeA.y);
@@ -51,12 +50,25 @@ export function drawFaceMarkers(canvas, points) {
   ];
   const size = Math.max(1.7, width / 135);
 
+  // The outermost side points can extend toward the ears on a selfie.
+  // Inset the temple and upper cheek in the eye-line direction, tapering
+  // the correction before the lower jaw and chin.
+  const inset = Math.min(width * 0.055, span * 0.14);
+  const contour = points.slice(0, 17).map((point, index) => {
+    const distance = Math.min(index, 16 - index);
+    const across = (index < 8 ? 1 : -1) * inset * (sideInsetWeights[distance] ?? 0);
+    const [x, y] = shift(point, across, 0);
+    return { x, y };
+  });
+  const firstSide = contour[0];
+  const secondSide = contour[16];
+
   context.save();
   context.lineCap = "round";
   context.lineJoin = "round";
   context.beginPath();
   context.moveTo(firstSide.x, firstSide.y);
-  for (const point of points.slice(1, 17)) context.lineTo(point.x, point.y);
+  for (const point of contour.slice(1)) context.lineTo(point.x, point.y);
   stroke(context, colors.outline, size);
 
   if (lowerHeight > 15) {
