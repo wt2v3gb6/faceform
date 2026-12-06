@@ -1,142 +1,127 @@
-import { guides, measure, measurements, rank } from "./geometry.mjs";
+import { normalize, parseReferences, rank } from "./matching.mjs";
 
 const $ = id => document.getElementById(id);
 const canvas = $("preview");
 const context = canvas.getContext("2d");
-const version = "0.10.32";
-const library = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@" + version;
-let detector;
+const source = "https://cdn.jsdelivr.net/gh/sidstuff/phenotypes@2bcde916dcf854d2606959c745a9d13a1055ee43/";
+const pageSize = 20;
+const number = new Intl.NumberFormat("sl", { maximumFractionDigits: 2, minimumFractionDigits: 2 });
+const groupNames = { f: "ženska", m: "moška" };
+let resources;
 let currentRequest = 0;
+let analysis;
+let matches = [];
+let shown = 0;
 
-function getDetector() {
-  detector ??= (async () => {
-    const { FilesetResolver, FaceLandmarker } = await import(library + "/vision_bundle.mjs");
-    const fileset = await FilesetResolver.forVisionTasks(library + "/wasm");
-    return FaceLandmarker.createFromOptions(fileset, {
-      baseOptions: {
-        modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
-      },
-      runningMode: "IMAGE",
-      numFaces: 2,
-    });
+function loadResources() {
+  resources ??= (async () => {
+    const api = window.faceapi;
+    if (!api) throw new Error("Missing face-api");
+    const models = "https://raw.githubusercontent.com/sidstuff/phenotypes/2bcde916dcf854d2606959c745a9d13a1055ee43/models";
+    const references = (async () => {
+      const response = await fetch("./references.json");
+      if (!response.ok) throw new Error("Could not load references");
+      return parseReferences(await response.json());
+    })();
+    const [index] = await Promise.all([
+      references,
+      api.nets.ssdMobilenetv1.loadFromUri(models),
+      api.nets.faceLandmark68Net.loadFromUri(models),
+      api.nets.faceRecognitionNet.loadFromUri(models),
+      api.nets.ageGenderNet.loadFromUri(models),
+    ]);
+    return { api, index };
   })().catch(error => {
-    detector = undefined;
+    resources = undefined;
     throw error;
   });
-  return detector;
+  return resources;
 }
 
-function renderGuides(points) {
-  context.strokeStyle = "#c9efa1";
-  context.fillStyle = "#c9efa1";
-  context.lineWidth = Math.max(2, canvas.width / 300);
-  for (const [a, b] of guides) {
-    context.beginPath();
-    context.moveTo(points[a].x, points[a].y);
-    context.lineTo(points[b].x, points[b].y);
-    context.stroke();
-    for (const { x, y } of [points[a], points[b]]) {
-      context.beginPath();
-      context.arc(x, y, context.lineWidth * 1.8, 0, Math.PI * 2);
-      context.fill();
-    }
-  }
-}
-
-function showResults(points, status) {
-  const ratios = measure(points);
-  $("matches").replaceChildren(...rank(ratios).map(({ name, distance }) => {
+function appendMatches() {
+  const fragment = document.createDocumentFragment();
+  for (const match of matches.slice(shown, shown + pageSize)) {
     const row = document.createElement("li");
-    const value = document.createElement("span");
-    value.textContent = distance.toFixed(2);
-    row.append(name, value);
-    return row;
-  }));
-  $("measurements").replaceChildren(...measurements.map(([label], i) => {
-    const row = document.createElement("div");
-    const term = document.createElement("dt");
-    const value = document.createElement("dd");
-    term.textContent = label;
-    value.textContent = ratios[i].toFixed(2);
-    row.append(term, value);
-    return row;
-  }));
-  renderGuides(points);
-  $("results").hidden = false;
-  $("empty").hidden = true;
-  $("status").textContent = status;
+    const image = new Image();
+    image.src = source + "faces_lowres/" + match.path;
+    image.alt = "";
+    image.loading = "lazy";
+    image.width = 52;
+    image.height = 65;
+    const label = document.createElement("span");
+    label.className = "match-name";
+    label.textContent = match.name;
+    const score = document.createElement("strong");
+    score.textContent = number.format(match.similarity) + " %";
+    row.append(image, label, score);
+    fragment.append(row);
+  }
+  $("matches").append(fragment);
+  shown = $("matches").childElementCount;
+  $("more").hidden = shown >= matches.length;
+  $("more").textContent = "Prikaži več zadetkov (" + shown + "/" + matches.length + ")";
 }
 
-function beginAnalysis(status) {
+function showGroup() {
+  if (!analysis) return;
+  matches = rank(analysis.query, analysis.index, $("group").value);
+  shown = 0;
+  $("matches").replaceChildren();
+  appendMatches();
+}
+
+async function analyze(url, example = false) {
+  const request = ++currentRequest;
+  analysis = undefined;
   $("placeholder").hidden = true;
   $("replace").hidden = false;
   $("results").hidden = true;
   $("empty").hidden = false;
-  $("status").textContent = status;
+  $("matches").replaceChildren();
+  $("status").textContent = "Odpiram fotografijo …";
   canvas.width = 600;
   canvas.height = 460;
-  return ++currentRequest;
-}
-
-async function analyze(file) {
-  const request = beginAnalysis("Opening photo…");
-  const url = URL.createObjectURL(file);
   const image = new Image();
-  let failure = "This image could not be opened. Try a JPEG, PNG, or WebP.";
+  if (example) image.crossOrigin = "anonymous";
+  let failure = "Fotografije ni bilo mogoče odpreti. Poskusi z datoteko JPEG ali PNG.";
   try {
     image.src = url;
     await image.decode();
     if (request !== currentRequest) return;
-    const scale = Math.min(1, 1200 / Math.max(image.naturalWidth, image.naturalHeight));
+    const scale = Math.min(1, 960 / Math.max(image.naturalWidth, image.naturalHeight));
     canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
     canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
 
-    failure = "Analysis could not start. Check your connection and choose the photo again.";
-    $("status").textContent = "Loading face landmark model…";
-    const landmarker = await getDetector();
+    failure = "Modelov ali referenc ni bilo mogoče naložiti. Osveži stran in poskusi znova.";
+    $("status").textContent = "Nalagam modele in reference …";
+    const { api, index } = await loadResources();
     if (request !== currentRequest) return;
-    const { faceLandmarks } = landmarker.detect(canvas);
-    if (faceLandmarks.length !== 1) {
-      $("status").textContent = faceLandmarks.length === 0
-        ? "No face detected. Try a clear frontal selfie."
-        : "Multiple faces detected. Choose a photo with one person.";
+    failure = "Analiza fotografije ni uspela. Poskusi z drugo fotografijo.";
+    $("status").textContent = "Primerjam obraz …";
+    const faces = await api.detectAllFaces(canvas).withFaceLandmarks().withAgeAndGender().withFaceDescriptors();
+    if (request !== currentRequest) return;
+    if (faces.length !== 1) {
+      $("status").textContent = faces.length === 0
+        ? "Na fotografiji ni bil zaznan obraz."
+        : "Zaznanih je več obrazov. Izberi fotografijo z eno osebo.";
       return;
     }
-    const points = faceLandmarks[0].map(({ x, y }) => ({
-      x: x * canvas.width,
-      y: y * canvas.height,
-    }));
-    failure = "The face measurements are incomplete. Try another selfie.";
-    showResults(points, "Analysis complete.");
+
+    const face = faces[0];
+    const group = face.gender === "female" ? "f" : "m";
+    analysis = { query: normalize(face.descriptor), index };
+    $("group").value = group;
+    $("estimate").textContent = "Ocenjena skupina: " + group + " – " + groupNames[group] + ".";
+    showGroup();
+    $("results").hidden = false;
+    $("empty").hidden = true;
+    $("status").textContent = "Primerjava končana.";
   } catch {
     if (request === currentRequest) $("status").textContent = failure;
   } finally {
-    URL.revokeObjectURL(url);
+    if (!example) URL.revokeObjectURL(url);
   }
-}
-
-function showExample() {
-  beginAnalysis("");
-  const points = [];
-  const locations = [
-    [[300, 65], [300, 395]],
-    [[181, 220], [419, 220]],
-    [[208, 305], [392, 305]],
-    [[192, 155], [408, 155]],
-  ];
-  guides.forEach(([a, b], i) => {
-    const [[ax, ay], [bx, by]] = locations[i];
-    points[a] = { x: ax, y: ay };
-    points[b] = { x: bx, y: by };
-  });
-  context.fillStyle = "#25332b";
-  context.beginPath();
-  context.moveTo(300, 65);
-  context.bezierCurveTo(470, 65, 451, 383, 300, 395);
-  context.bezierCurveTo(149, 383, 130, 65, 300, 65);
-  context.fill();
-  showResults(points, "Example using illustrative landmarks.");
 }
 
 for (const id of ["choose", "replace"]) {
@@ -145,6 +130,8 @@ for (const id of ["choose", "replace"]) {
 $("photo").addEventListener("change", event => {
   const [file] = event.target.files;
   event.target.value = "";
-  if (file) void analyze(file);
+  if (file) void analyze(URL.createObjectURL(file));
 });
-$("example").addEventListener("click", showExample);
+$("example").addEventListener("click", () => void analyze(source + "faces/aetidf.jpg", true));
+$("group").addEventListener("change", showGroup);
+$("more").addEventListener("click", appendMatches);

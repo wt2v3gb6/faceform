@@ -42,3 +42,11 @@ dl div { display: flex; justify-content: space-between; gap: 1rem; padding: .3re
 dd { margin: 0; }
 .note { font-size: .85rem; margin-bottom: 0; }
 @media (max-width: 720px) { .workspace { grid-template-columns: 1fr; } }
+#matches { padding-left: 0; margin-top: 1.25rem; }
+#matches li { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: .75rem; }
+#matches img { display: block; border-radius: .35rem; object-fit: cover; background: #131916; }
+#matches strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.match-name { overflow-wrap: anywhere; }
+select { font: inherit; margin-left: .4rem; border: 1px solid var(--line); border-radius: .4rem; padding: .3rem; }
+footer { margin-bottom: 1.5rem; }
+footer a { color: var(--muted); }
