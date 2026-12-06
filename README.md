@@ -10,8 +10,6 @@ Razmik oči, relativno širino lic in zoženje čeljusti program primerja z enak
 
 Vrstni red dopolnijo strukturirane lastnosti iz [opisov Human Phenotypes](https://phenotypes.net/about). Barvo oči lahko program predlaga, če je vzorec obeh šarenic dovolj jasen. Barvo in teksturo las lahko izbere uporabnik. Kadar opis dopušča več vrednosti, je vpliv ujemanja manjši. Lastnosti brez podatka nimajo vpliva na oceno.
 
-Širino, dolžino in obliko nosu uporabnik po želji izbere ročno. Program izbiro primerja z opisi referenc.
-
 Približno območje lahko uporabnik označi na zemljevidu ali izbere s seznama. Izbor ostane v brskalniku. Do 2 dodatni točki sta odvisni od razdalje do najbližje označene celice na [zgodovinskem zemljevidu reference](https://phenotypes.net/). Prednost postopno pade na nič pri 4000 km. Podlaga zemljevida uporablja poenostavljene obrise [Natural Earth](https://www.naturalearthdata.com/about/) prek paketa world-atlas 2.0.2.
 
 Za lokalni zagon uporabi `npx serve .`.

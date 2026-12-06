@@ -1,7 +1,7 @@
-import { normalize, parseReferences, rank } from "./matching.mjs?v=face";
+import { normalize, parseReferences, rank } from "./matching.mjs?v=traits";
 import { estimatePhotoTraits } from "./photo-traits.mjs";
 import { estimateFaceMeasurements } from "./face-measurements.mjs";
-import { combinePhotos } from "./photo-consensus.mjs?v=face";
+import { combinePhotos } from "./photo-consensus.mjs?v=traits";
 import { setupRegionPicker } from "./region-map.mjs";
 
 const $ = id => document.getElementById(id);
@@ -18,9 +18,6 @@ const groupButtons = Array.from($("group").querySelectorAll("[data-reference-gro
 const dropZone = $("preview-drop");
 const status = $("status");
 const traitLabels = {
-  noseWidth: "širina nosu",
-  noseLength: "dolžina nosu",
-  noseProfile: "oblika nosu",
   eyeColor: "barva oči",
   hairTexture: "tekstura las",
   hairColor: "barva las",
@@ -95,13 +92,6 @@ function showProportions({ measurements, referenceMeasurements }) {
       $("measurement-" + trait).textContent = percent.format(measurements[trait]);
     }
   }
-}
-
-function comparisonLabel({ trait, expected }) {
-  if (!trait.startsWith("nose")) return traitLabels[trait];
-  const options = Array.from($(trait).options);
-  const descriptions = expected.map(value => options.find(option => option.value === value)?.textContent.toLowerCase());
-  return traitLabels[trait] + " (" + descriptions.filter(Boolean).join(" / ") + ")";
 }
 
 function renderPreview() {
@@ -213,7 +203,7 @@ function appendMatches() {
       const compared = document.createElement("small");
       compared.className = "match-comparisons";
       const labels = agrees => match.comparisons.filter(item => item.agrees === agrees)
-        .map(comparisonLabel).join(", ");
+        .map(item => traitLabels[item.trait]).join(", ");
       const agreed = labels(true);
       const differed = labels(false);
       compared.textContent = [
@@ -315,7 +305,6 @@ function presentAnalysis(shots, { index, traits, locations, referenceMeasurement
   }
   $("group").hidden = false;
   $("estimate").textContent = "Ocenjena skupina " + group + " – " + groupNames[group] + ".";
-  $("nose-controls").hidden = !traits;
   $("trait-controls").hidden = !traits;
   $("traits-empty").hidden = Boolean(traits);
   if (!traits) $("traits-empty").textContent = "Opisi lastnosti trenutno niso dosegljivi.";

@@ -16,16 +16,9 @@ export function parseReferences(rows) {
 }
 
 const traitWeights = {
-  noseWidth: 6,
-  noseLength: 5,
-  noseProfile: 4,
   eyeColor: 8,
   hairTexture: 8,
   hairColor: 4,
-};
-const noseScales = {
-  noseWidth: ["narrow", "medium", "wide"],
-  noseLength: ["short", "medium", "long"],
 };
 const proportionScales = {
   eyeSpacing: { tolerance: 0.035, points: 1.5 },
@@ -67,20 +60,13 @@ function compareTraits(description, observed) {
     const expected = description?.[trait];
     if (!expected?.length || !observed[trait]) continue;
 
-    const scale = noseScales[trait];
-    if (scale && expected.length === scale.length) continue;
-
     const agrees = expected.includes(observed[trait]);
     if (agrees) {
       bonus += weight / Math.sqrt(expected.length);
-    } else if (scale) {
-      const position = scale.indexOf(observed[trait]);
-      const steps = Math.min(...expected.map(value => Math.abs(scale.indexOf(value) - position)));
-      penalty += steps === 1 ? weight / 2 : weight;
     } else {
       penalty += weight;
     }
-    comparisons.push({ trait, agrees, expected });
+    comparisons.push({ trait, agrees });
   }
   return { bonus, penalty, comparisons };
 }
