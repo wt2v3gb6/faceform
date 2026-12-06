@@ -4,7 +4,7 @@ import { estimateFaceMeasurements } from "./face-measurements.mjs";
 import { combinePhotos } from "./photo-consensus.mjs?v=skin";
 import { setupRegionPicker } from "./region-map.mjs?v=map-only";
 import { combineSkinTones, estimateSkinTone, skinToneBand, skinToneBands } from "./skin-tone.mjs";
-import { drawFaceMarkers } from "./face-markers.mjs?v=contour";
+import { detectFaceOutline, drawFaceMarkers } from "./face-markers.mjs?v=face-oval";
 
 const $ = id => document.getElementById(id);
 const canvas = $("preview");
@@ -114,7 +114,11 @@ function renderPreview() {
   context.drawImage(shot.canvas, 0, 0);
   faceMarkers.width = canvas.width;
   faceMarkers.height = canvas.height;
-  drawFaceMarkers(faceMarkers, shot.landmarks);
+  drawFaceMarkers(faceMarkers, shot.landmarks, shot.outline);
+  shot.outlineRequest ??= detectFaceOutline(shot.canvas, shot.landmarks).then(outline => {
+    shot.outline = outline;
+    if (analysis.shots[previewIndex] === shot) drawFaceMarkers(faceMarkers, shot.landmarks, outline);
+  });
   $("marker-controls").hidden = false;
   for (const slot of photoSlots) {
     const index = Number(slot.dataset.photoSlot);
