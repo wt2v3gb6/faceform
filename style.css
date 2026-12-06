@@ -109,6 +109,17 @@ button:disabled, select:disabled { opacity: .58; cursor: default; }
   background: oklch(0.9 0.15 125 / .09);
 }
 #preview { display: block; width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+#preview-action, #preview-action:hover:not(:disabled) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+}
+#preview-action:focus-visible { outline-offset: -3px; }
 .placeholder {
   position: absolute;
   inset: 0;
@@ -146,7 +157,6 @@ button:disabled, select:disabled { opacity: .58; cursor: default; }
 .shot-label { padding: .3rem; }
 .shot-preview:not([hidden]) + .shot-label { position: absolute; inset: auto auto .35rem .35rem; padding: .15rem .4rem; border-radius: .25rem; background: oklch(0.2 0.01 150 / .8); color: inherit; }
 
-.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 button:not(.shot-slot) {
   padding: 9px 15px;
   border: 1px solid transparent;
@@ -171,7 +181,7 @@ button.text-button {
   text-underline-offset: 3px;
 }
 button.text-button:hover:not(:disabled) { background: transparent; color: var(--accent); }
-.status { margin: 0 0 0 auto; color: var(--muted); font-size: 13px; }
+.status { margin: 0; color: var(--muted); font-size: 13px; }
 .status[data-state="complete"]::before {
   display: inline-block;
   margin-inline-end: 6px;

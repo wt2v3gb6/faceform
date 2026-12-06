@@ -17,6 +17,8 @@ const maxPhotos = 3;
 const photoSlots = Array.from(document.querySelectorAll("[data-photo-slot]"));
 const groupButtons = Array.from($("group").querySelectorAll("[data-reference-group]"));
 const dropZone = $("preview-drop");
+const photoInput = $("photo");
+const previewAction = $("preview-action");
 const status = $("status");
 const skinSelect = $("skinTone");
 skinSelect.append(...skinToneBands.map(band => new Option(band.label, band.value)));
@@ -269,8 +271,7 @@ function showGroup() {
 
 async function decodePhoto(file) {
   const image = new Image();
-  if (!file) image.crossOrigin = "anonymous";
-  const url = file ? URL.createObjectURL(file) : source + "faces/aetidf.jpg";
+  const url = URL.createObjectURL(file);
   try {
     image.src = url;
     await image.decode();
@@ -281,7 +282,7 @@ async function decodePhoto(file) {
     photo.getContext("2d").drawImage(image, 0, 0, photo.width, photo.height);
     return photo;
   } finally {
-    if (file) URL.revokeObjectURL(url);
+    URL.revokeObjectURL(url);
   }
 }
 
@@ -345,26 +346,32 @@ function presentAnalysis(shots, { index, traits, locations, referenceMeasurement
   $("photo-count").textContent = shots.length + " / " + maxPhotos + " posnetkov";
   $("first-only").hidden = shots.length < 2;
   $("placeholder").hidden = true;
-  $("replace").hidden = false;
+  previewAction.hidden = false;
   $("results").hidden = false;
   $("empty").hidden = true;
   renderPreview();
   showGroup();
 }
 
-async function analyzePhotos(files, append = false) {
+async function analyzePhotos(files, mode = "replace") {
   if (processing) return;
   processing = true;
   status.dataset.state = "pending";
-  const controls = [...["choose", "replace", "example", "first-only"].map($), ...photoSlots];
+  const controls = [$("choose"), previewAction, $("first-only"), ...photoSlots];
   for (const control of controls) control.disabled = true;
-  const shots = append ? analysis.shots.slice() : [];
+  const replacing = mode === "current" && Boolean(analysis);
+  const replacedIndex = previewIndex;
+  const keepOthers = replacing && analysis.shots.length > 1;
+  const append = mode === "append" && Boolean(analysis);
+  const shots = append ? analysis.shots.slice()
+    : keepOthers ? analysis.shots.filter((_, index) => index !== replacedIndex) : [];
   const before = shots.length;
+  const limit = replacing ? 1 : maxPhotos;
   const reasons = new Set();
   let data;
   try {
     let considered = 0;
-    for (const [i, file] of files.slice(0, maxPhotos).entries()) {
+    for (const [i, file] of files.slice(0, limit).entries()) {
       if (shots.length >= maxPhotos) break;
       considered++;
       status.textContent = "Odpiram posnetek " + (i + 1) + " …";
@@ -390,9 +397,12 @@ async function analyzePhotos(files, append = false) {
       }
     }
 
-    if (files.length > considered) reasons.add("Za primerjavo izberi največ tri posnetke.");
+    if (files.length > considered) reasons.add(replacing
+      ? "Za zamenjavo izberi eno fotografijo."
+      : "Za primerjavo izberi največ tri posnetke.");
     if (shots.length > before) {
-      presentAnalysis(shots, data, append);
+      if (keepOthers) shots.splice(replacedIndex, 0, shots.pop());
+      presentAnalysis(shots, data, append || keepOthers);
       status.dataset.state = "complete";
       status.textContent = ["Primerjava končana.", ...reasons].join(" ");
     } else {
@@ -408,20 +418,21 @@ async function analyzePhotos(files, append = false) {
   }
 }
 
-for (const id of ["choose", "replace"]) {
-  $(id).addEventListener("click", () => {
-    selectionMode = "replace";
-    $("photo").click();
-  });
+function pickPhoto(mode) {
+  selectionMode = mode;
+  photoInput.multiple = mode !== "current";
+  photoInput.click();
 }
-$("photo").addEventListener("change", event => {
-  const files = Array.from(event.target.files);
-  const append = selectionMode === "append" && Boolean(analysis);
+$("choose").addEventListener("click", () => pickPhoto("replace"));
+previewAction.addEventListener("click", () => pickPhoto("current"));
+photoInput.addEventListener("change", () => {
+  const files = Array.from(photoInput.files);
+  const mode = selectionMode;
   selectionMode = "replace";
-  event.target.value = "";
-  if (files.length) void analyzePhotos(files, append);
+  photoInput.value = "";
+  photoInput.multiple = true;
+  if (files.length) void analyzePhotos(files, mode);
 });
-$("example").addEventListener("click", () => void analyzePhotos([null]));
 for (const slot of photoSlots) {
   slot.addEventListener("click", () => {
     const index = Number(slot.dataset.photoSlot);
@@ -429,8 +440,7 @@ for (const slot of photoSlots) {
       previewIndex = index;
       renderPreview();
     } else {
-      selectionMode = analysis ? "append" : "replace";
-      $("photo").click();
+      pickPhoto(analysis ? "append" : "replace");
     }
   });
 }
