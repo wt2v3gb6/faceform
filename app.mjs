@@ -2,7 +2,7 @@ import { normalize, parseReferences, rank } from "./matching.mjs?v=skin";
 import { estimatePhotoTraits } from "./photo-traits.mjs";
 import { estimateFaceMeasurements } from "./face-measurements.mjs";
 import { combinePhotos } from "./photo-consensus.mjs?v=skin";
-import { setupRegionPicker } from "./region-map.mjs";
+import { setupRegionPicker } from "./region-map.mjs?v=map-only";
 import { combineSkinTones, estimateSkinTone, skinToneBand, skinToneBands } from "./skin-tone.mjs";
 import { drawFaceMarkers } from "./face-markers.mjs";
 

@@ -204,9 +204,17 @@ button.text-button:hover:not(:disabled) { background: transparent; color: var(--
 .region-canvas, #region-map { border-radius: 12px; }
 .region-canvas { overflow: hidden; }
 #region-map { display: block; width: 100%; height: auto; cursor: crosshair; }
-.region-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
-.region-actions label { color: var(--muted); font-size: 13px; }
-.region-status { width: fit-content; margin: 0; padding: 6px 10px; border-radius: 8px; background: var(--control); color: var(--muted); font: 12px/1.5 var(--mono); }
+#region-map:focus-visible { outline-offset: -3px; }
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 select {
   max-width: 100%;
   min-width: 0;

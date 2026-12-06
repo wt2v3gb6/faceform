@@ -12,7 +12,7 @@ Vrstni red dopolnijo strukturirane lastnosti iz [opisov Human Phenotypes](https:
 
 Ton kože je približna ocena vidne svetlosti na obeh licih. Ob neenakomerni osvetlitvi ali neskladnih posnetkih je samodejna ocena izpuščena. Uporabnik lahko predlog popravi ali izključi. Ocena ima majhen vpliv na vrstni red prek primerjave s svetlostjo na referenčnih slikah.
 
-Približno območje lahko uporabnik označi na zemljevidu ali izbere s seznama. Izbor ostane v brskalniku. Do 2 dodatni točki sta odvisni od razdalje do najbližje označene celice na [zgodovinskem zemljevidu reference](https://phenotypes.net/). Prednost postopno pade na nič pri 4000 km. Podlaga zemljevida uporablja poenostavljene obrise [Natural Earth](https://www.naturalearthdata.com/about/) prek paketa world-atlas 2.0.2.
+Približno območje lahko uporabnik označi na zemljevidu. Izbor ostane v brskalniku. Do 2 dodatni točki sta odvisni od razdalje do najbližje označene celice na [zgodovinskem zemljevidu reference](https://phenotypes.net/). Prednost postopno pade na nič pri 4000 km. Podlaga zemljevida uporablja poenostavljene obrise [Natural Earth](https://www.naturalearthdata.com/about/) prek paketa world-atlas 2.0.2.
 
 Za lokalni zagon uporabi `npx serve .`.
 

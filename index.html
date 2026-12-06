@@ -8,9 +8,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;family=Geist:wght@400;500;600&amp;family=Geist+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./style.css?v=markers">
+  <link rel="stylesheet" href="./style.css?v=map-only">
   <script defer src="https://cdn.jsdelivr.net/gh/sidstuff/phenotypes@2bcde916dcf854d2606959c745a9d13a1055ee43/face-api.min.js"></script>
-  <script type="module" src="./app.mjs?v=markers"></script>
+  <script type="module" src="./app.mjs?v=map-only"></script>
 </head>
 <body>
   <main class="shell">
@@ -79,34 +79,11 @@
           </div>
           <p class="note">Označi, od kod si. Bližnje reference iz zgodovinskega atlasa lahko dobijo do 2 dodatni točki.</p>
           <div class="region-canvas">
-            <canvas id="region-map" width="960" height="387" role="img" aria-label="Zemljevid sveta za označitev območja. Območje lahko izbereš tudi na spodnjem seznamu." hidden></canvas>
+            <canvas id="region-map" width="960" height="387" role="img" tabindex="0" aria-label="Zemljevid sveta. Območje označiš s klikom ali s puščicami." hidden></canvas>
           </div>
-          <div class="region-actions">
-            <label for="region-preset">Izberi območje</label>
-            <select id="region-preset">
-              <option value="">Izberi na zemljevidu ali seznamu</option>
-              <option value="15,45">Slovenija in okolica</option>
-              <option value="15,50">Srednja Evropa</option>
-              <option value="25,45">Jugovzhodna Evropa</option>
-              <option value="30,55">Vzhodna Evropa</option>
-              <option value="0,50">Zahodna Evropa</option>
-              <option value="20,60">Severna Evropa</option>
-              <option value="15,30">Severna Afrika</option>
-              <option value="20,5">Srednja Afrika</option>
-              <option value="25,-25">Južna Afrika</option>
-              <option value="45,30">Bližnji vzhod</option>
-              <option value="70,45">Srednja Azija</option>
-              <option value="80,25">Južna Azija</option>
-              <option value="120,35">Vzhodna Azija</option>
-              <option value="110,10">Jugovzhodna Azija</option>
-              <option value="-100,45">Severna Amerika</option>
-              <option value="-90,15">Srednja Amerika</option>
-              <option value="-60,-15">Južna Amerika</option>
-              <option value="145,-20">Oceanija</option>
-            </select>
-            <button type="button" class="text-button" id="region-clear" hidden>Počisti</button>
-          </div>
-          <p class="region-status" id="region-status" role="status">Območje ni izbrano.</p>
+          <button type="button" class="text-button" id="region-clear" hidden>Počisti</button>
+          <p class="visually-hidden" id="region-status" role="status"></p>
+          <p class="note" id="region-map-error" hidden>Zemljevida trenutno ni mogoče naložiti.</p>
         </section>
 
         <details id="traits-area" class="panel traits-panel" open>

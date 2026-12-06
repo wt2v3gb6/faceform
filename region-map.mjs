@@ -1,6 +1,12 @@
 const north = 85;
 const south = -60;
 const latitudeSpan = north - south;
+const keyboardSteps = {
+  ArrowUp: [0, 5],
+  ArrowDown: [0, -5],
+  ArrowLeft: [-5, 0],
+  ArrowRight: [5, 0],
+};
 
 function mapPoint(canvas, [longitude, latitude]) {
   return [(longitude + 180) * canvas.width / 360, (north - latitude) * canvas.height / latitudeSpan];
@@ -44,7 +50,6 @@ function drawMap(canvas, rings, selection) {
 
 export async function setupRegionPicker(onChange) {
   const map = document.getElementById("region-map");
-  const preset = document.getElementById("region-preset");
   const clear = document.getElementById("region-clear");
   const status = document.getElementById("region-status");
   let rings;
@@ -57,37 +62,43 @@ export async function setupRegionPicker(onChange) {
       const [lon, lat] = point;
       const latitude = Math.abs(lat) + "° " + (lat < 0 ? "J" : "S");
       const longitude = Math.abs(lon) + "° " + (lon < 0 ? "Z" : "V");
-      status.textContent = "Izbrano območje približno " + latitude + ", " + longitude + ".";
+      status.textContent = latitude + ", " + longitude + ".";
     } else {
-      status.textContent = "Območje ni izbrano.";
+      status.textContent = "Izbira je počiščena.";
     }
     if (rings) drawMap(map, rings, selection);
     onChange(selection);
   }
 
   clear.addEventListener("click", () => {
-    preset.value = "";
     choose(undefined);
-  });
-  preset.addEventListener("change", () => {
-    choose(preset.value ? preset.value.split(",").map(Number) : undefined);
+    map.focus({ preventScroll: true });
   });
   map.addEventListener("click", event => {
     if (!rings) return;
     const bounds = map.getBoundingClientRect();
     const lon = 360 * (event.clientX - bounds.left) / bounds.width - 180;
     const lat = north - latitudeSpan * (event.clientY - bounds.top) / bounds.height;
-    preset.value = "";
     choose([Math.round(lon / 5) * 5, Math.round(lat / 5) * 5]);
+  });
+  map.addEventListener("keydown", event => {
+    const step = keyboardSteps[event.key];
+    if (!rings || !step) return;
+    event.preventDefault();
+    const [lon, lat] = selection ?? [0, 0];
+    choose([
+      Math.max(-180, Math.min(180, lon + step[0])),
+      Math.max(south, Math.min(north, lat + step[1])),
+    ]);
   });
 
   try {
     const response = await fetch("./land-outline.json");
-    if (!response.ok) return;
+    if (!response.ok) throw new Error("Could not load map");
     rings = await response.json();
     drawMap(map, rings, selection);
     map.hidden = false;
   } catch {
-    // The region presets are still available.
+    document.getElementById("region-map-error").hidden = false;
   }
 }
