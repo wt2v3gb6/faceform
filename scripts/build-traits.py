@@ -37,6 +37,30 @@ HAIR = set().union(*TEXTURES.values(), HAIR_COLORS)
 WORDS = re.compile(r"[a-z]+")
 HAIR_LABEL = re.compile(r"\bhair\b")
 EYE_LABEL = re.compile(r"\beyes?\b")
+NOSE_LABEL = re.compile(r"\bnoses?\b")
+NOSE_PROFILE_LABEL = re.compile(r"\b(?:nasal|nose) (?:bridge|profile)\b")
+NOSE_FIELDS = {
+    "noseWidth": {
+        "narrow": {"narrow", "narrowest", "leptorrhine", "hyperleptorrhine"},
+        "medium": {"midwidth", "mesorrhine"},
+        "wide": {"wide", "broad", "widest", "platyrrhine", "hyperplatyrrhine"},
+    },
+    "noseLength": {"short": {"short"}, "medium": {"midlength"}, "long": {"long"}},
+    "noseProfile": {
+        "straight": {"straight"}, "convex": {"convex", "aquiline"}, "concave": {"concave"},
+    },
+}
+NOSE_WORDS = set().union(*(terms for options in NOSE_FIELDS.values() for terms in options.values()))
+NOSE_MODIFIERS = set("""
+    exceptionally comparatively predominantly rather relatively mildly slightly
+    significantly strongly fairly extremely very usually sometimes often markedly
+    somewhat moderately bulbous plump deep assyriform
+    pronounced prominent weakly large big small fleshy swollen flattened flat
+    depressed hyper high low rooted bridged broad based rounded snub triangular
+    round tipped funnel shaped button hooked as well as being that may can be
+    are is tend tends to or and rather than frequently occasionally rarely most mostly but
+    not particularly too of a an the
+""".split())
 
 
 def fetch(url):
@@ -101,6 +125,66 @@ def nearby_terms(sentence, label, vocabulary):
     return before[left:], after[:right]
 
 
+def nose_phrases(sentence, label):
+    vocabulary = NOSE_WORDS | NOSE_MODIFIERS
+    before = sentence[:label.start()]
+    after = sentence[label.end():]
+    left = len(before)
+    if not before.rstrip().endswith(","):
+        for word in reversed(list(WORDS.finditer(before))):
+            if word.group() not in vocabulary:
+                break
+            left = word.start()
+    right = 0
+    for word in WORDS.finditer(after):
+        if word.group() not in vocabulary:
+            # A following noun can make the last phrase about another feature,
+            # as in "a wide nose, short chin".
+            if word.group() not in {"with", "in", "compared", "than", "among"} and not re.search(
+                    r"[,)]\s*$", after[right:word.start()]):
+                part = re.split(r",|\b(?:and|with)\b", after[:right])
+                right -= len(part[-1])
+            break
+        right = word.end()
+    return before[left:], after[:right]
+
+
+def extract_nose(text):
+    text = re.sub(r"\b(lepto|meso|platy)-\s*(?:to\s+)?(?=(?:hyper[- ]*)?(?:lepto|meso|platy)rrhine\b)",
+                  r"\1rrhine or ", text)
+    text = re.sub(r"\bmedium[- ](?:wide|width)\b", "midwidth", text)
+    text = re.sub(r"\b(?:medium[- ]length|moderate length|average length)\b", "midlength", text)
+    values = {field: set() for field in NOSE_FIELDS}
+    for sentence in re.split(r"[.!?;]", text):
+        profiles = list(NOSE_PROFILE_LABEL.finditer(sentence))
+        noses = [
+            label for label in NOSE_LABEL.finditer(sentence)
+            if not any(profile.start() <= label.start() < profile.end() for profile in profiles)
+        ]
+        for label in noses + profiles:
+            left, right = nose_phrases(sentence, label)
+            phrase = re.sub(r"\bnot\s+(?:(?:very|especially|particularly|too|so)\s+)?\w+", "",
+                            left + " " + right)
+            # A long tip, wide bridge or round wing does not describe the overall nose.
+            phrase = re.sub(r"\b(?:long|short|wide|broad|narrow)[- ](?:tipped|bridged|backed|based)\b",
+                            "", phrase)
+            terms = set(WORDS.findall(phrase))
+            for field, categories in NOSE_FIELDS.items():
+                if label in profiles and field != "noseProfile":
+                    continue
+                values[field].update(category for category, words in categories.items() if terms & words)
+        if not noses and (standalone := re.match(
+            r"\W*(?:(?:mildly|strongly|hyper)\W+)*(?:hyper)?(?:lepto|meso|platy)rrhine"
+            r"(?:\W+(?:(?:or|to|sometimes|mildly)\W+)*(?:hyper)?(?:lepto|meso|platy)rrhine)*\b",
+            sentence,
+        )):
+            terms = set(WORDS.findall(standalone.group()))
+            values["noseWidth"].update(
+                category for category, words in NOSE_FIELDS["noseWidth"].items() if terms & words
+            )
+    return values
+
+
 def extract(text):
     text = re.sub(r"\bred[- ]?haired\b", "red hair", text.casefold())
     text = re.sub(r"\b(dark|light|blue|brown|green|gray|grey|hazel)[- ]eyed\b", r"\1 eyes", text)
@@ -141,9 +225,8 @@ def extract(text):
             terms = set(WORDS.findall(left + " " + right))
             eye_colors.update(color for color, variants in EYE_COLORS.items() if terms & variants)
 
-    return {key: sorted(values) for key, values in (
-        ("hairTexture", textures), ("eyeColor", eye_colors), ("hairColor", hair_colors)
-    ) if values}
+    traits = {"hairTexture": textures, "eyeColor": eye_colors, "hairColor": hair_colors}
+    return {key: sorted(values) for key, values in (traits | extract_nose(text)).items() if values}
 
 
 def main():
@@ -160,7 +243,7 @@ def main():
     output = ",\n".join(f"  {json.dumps(key)}: {json.dumps(values)}" for key, values in traits.items())
     (ROOT / "traits.json").write_text("{\n" + output + "\n}\n", encoding="utf-8")
     print(f"{len(traits)} of {len(keys)} references have a usable description")
-    for field in ("hairTexture", "eyeColor", "hairColor"):
+    for field in ("hairTexture", "eyeColor", "hairColor", *NOSE_FIELDS):
         print(f"{field}: {sum(field in values for values in traits.values())}")
 
 

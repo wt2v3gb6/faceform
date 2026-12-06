@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Primerjaj selfie z referenčnimi obrazi.">
   <title>Faceform · Primerjava obrazov</title>
-  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./style.css?v=nose">
   <script defer src="https://cdn.jsdelivr.net/gh/sidstuff/phenotypes@2bcde916dcf854d2606959c745a9d13a1055ee43/face-api.min.js"></script>
-  <script type="module" src="./app.mjs"></script>
+  <script type="module" src="./app.mjs?v=nose"></script>
 </head>
 <body>
   <main>
@@ -24,6 +24,7 @@
         <h2>Selfie</h2>
         <div class="preview">
           <canvas id="preview" width="600" height="460" aria-label="Izbrana fotografija"></canvas>
+          <canvas id="nose-guides" aria-hidden="true" hidden></canvas>
           <div class="placeholder" id="placeholder">
             <p>Izberi dobro osvetljeno fotografijo s pogledom naravnost.</p>
             <button type="button" id="choose">Izberi fotografijo</button>
@@ -35,7 +36,45 @@
           <button type="button" class="secondary" id="example">Preizkusi primer</button>
         </div>
         <p id="status" role="status" aria-live="polite"></p>
-        <fieldset id="trait-controls" hidden>
+        <fieldset id="nose-controls" class="analysis-fields" hidden>
+          <legend>Mere in oblika nosu</legend>
+          <p id="nose-estimate" class="note"></p>
+          <div id="nose-metrics" hidden>
+            <dl class="nose-metrics">
+              <div><dt>Širina glede na obraz</dt><dd id="nose-relative-width"></dd></div>
+              <div><dt>Dolžina glede na razdaljo do brade</dt><dd id="nose-relative-length"></dd></div>
+              <div><dt>Širina glede na dolžino nosu</dt><dd id="nose-width-length"></dd></div>
+            </dl>
+            <label class="nose-toggle"><input type="checkbox" id="show-nose-guides" checked> Prikaži merilni črti na fotografiji</label>
+          </div>
+          <div id="nose-traits">
+            <div class="trait-fields">
+              <label for="noseWidth">Relativna širina nosu</label>
+              <select id="noseWidth">
+                <option value="">Ne upoštevaj</option>
+                <option value="narrow">Ozek</option>
+                <option value="medium">Srednje širok</option>
+                <option value="wide">Širok</option>
+              </select>
+              <label for="noseLength">Relativna dolžina nosu</label>
+              <select id="noseLength">
+                <option value="">Ne upoštevaj</option>
+                <option value="short">Kratek</option>
+                <option value="medium">Srednje dolg</option>
+                <option value="long">Dolg</option>
+              </select>
+              <label for="noseProfile">Oblika nosu s strani</label>
+              <select id="noseProfile">
+                <option value="">Ne upoštevaj</option>
+                <option value="straight">Raven</option>
+                <option value="convex">Izbočen</option>
+                <option value="concave">Vbočen</option>
+              </select>
+            </div>
+            <p class="note nose-profile-note">Obliko nosu izberi ročno po pogledu s strani.</p>
+          </div>
+        </fieldset>
+        <fieldset id="trait-controls" class="analysis-fields" hidden>
           <legend>Vidne lastnosti</legend>
           <p id="eye-estimate" class="note"></p>
           <p class="note">Izberi teksturo in barvo las, da ju vključimo v primerjavo.</p>
