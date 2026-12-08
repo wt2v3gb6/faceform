@@ -158,6 +158,10 @@ button:disabled, select:disabled { opacity: .58; cursor: default; }
   font: 12px/1.4 var(--mono);
   text-align: center;
 }
+.shot-slot.is-dragover {
+  border-color: var(--accent);
+  background: oklch(0.9 0.15 125 / .09);
+}
 .shot-slot[aria-pressed="true"] {
   outline: 2px solid var(--accent);
   outline-offset: 2px;

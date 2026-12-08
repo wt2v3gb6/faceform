@@ -53,7 +53,8 @@ function loadResources() {
     const api = window.faceapi;
     if (!api) throw new Error("Missing face-api");
     void loadFaceOutlineModel();
-    const models = "https://raw.githubusercontent.com/sidstuff/phenotypes/2bcde916dcf854d2606959c745a9d13a1055ee43/models";
+    // Same pinned commit as the script and reference images, served by the CDN.
+    const models = source + "models";
     const references = (async () => {
       const response = await fetch("./references.json");
       if (!response.ok) throw new Error("Could not load references");
@@ -272,8 +273,15 @@ function showGroup() {
   const manualTone = skinToneBands.find(band => band.value === skinSelect.value);
   const skinTone = skinSelect.value === "auto" ? analysis.skinTone
     : manualTone && { lightness: manualTone.center, quality: 1 };
+  // A few types have both an overview and a detailed page with nearly identical
+  // images. Keep the higher-ranked entry so a type does not compete with itself.
+  const listed = new Set();
   matches = rank(query, index, referenceGroup, traits, observed, {
     region, locations, measurements, referenceMeasurements, skinTone, referenceSkin, outline, referenceOutlines,
+  }).filter(match => {
+    if (listed.has(match.name)) return false;
+    listed.add(match.name);
+    return true;
   });
   const gap = matches.length > 1 ? matches[0].similarity - matches[1].similarity : Infinity;
   const closeMatch = gap <= closeMatchGap;
@@ -322,7 +330,8 @@ async function decodePhoto(file) {
     const photo = document.createElement("canvas");
     photo.width = Math.max(1, Math.round(image.naturalWidth * scale));
     photo.height = Math.max(1, Math.round(image.naturalHeight * scale));
-    photo.getContext("2d").drawImage(image, 0, 0, photo.width, photo.height);
+    // Skin, eye and outline estimates read pixels from this canvas many times.
+    photo.getContext("2d", { willReadFrequently: true }).drawImage(image, 0, 0, photo.width, photo.height);
     return photo;
   } finally {
     URL.revokeObjectURL(url);
@@ -356,7 +365,7 @@ async function inspectPhoto(photo, api, existing, withTraits) {
   };
 }
 
-function presentAnalysis(shots, { index, traits, locations, referenceMeasurements, referenceSkin, referenceOutlines }, keepSettings) {
+function presentAnalysis(shots, { index, traits, locations, referenceMeasurements, referenceSkin, referenceOutlines }, keepSettings, preview) {
   if (!keepSettings) {
     overrides.clear();
     for (const trait of Object.keys(traitLabels)) $(trait).value = "";
@@ -386,7 +395,7 @@ function presentAnalysis(shots, { index, traits, locations, referenceMeasurement
       ? "Vidna svetlost kože na licih kaže na " + band.label.toLowerCase() + " ton. Osvetlitev lahko vpliva na oceno."
       : "Ton kože s fotografije ni dovolj zanesljivo razviden. Lahko ga izbereš ročno.";
   }
-  previewIndex = keepSettings ? Math.min(previewIndex, shots.length - 1) : 0;
+  previewIndex = Math.min(preview ?? (keepSettings ? previewIndex : 0), shots.length - 1);
   updatePhotoSlots(shots);
   $("photo-count").textContent = shots.length + " / " + maxPhotos + " posnetkov";
   $("first-only").hidden = shots.length < 2;
@@ -398,14 +407,14 @@ function presentAnalysis(shots, { index, traits, locations, referenceMeasurement
   showGroup();
 }
 
-async function analyzePhotos(files, mode = "replace") {
+async function analyzePhotos(files, mode = "replace", target = previewIndex) {
   if (processing) return;
   processing = true;
   status.dataset.state = "pending";
   const controls = [$("choose"), previewAction, $("first-only"), ...photoSlots];
   for (const control of controls) control.disabled = true;
   const replacing = mode === "current" && Boolean(analysis);
-  const replacedIndex = previewIndex;
+  const replacedIndex = target;
   const keepOthers = replacing && analysis.shots.length > 1;
   const append = mode === "append" && Boolean(analysis);
   const shots = append ? analysis.shots.slice()
@@ -447,7 +456,8 @@ async function analyzePhotos(files, mode = "replace") {
       : "Za primerjavo izberi največ tri posnetke.");
     if (shots.length > before) {
       if (keepOthers) shots.splice(replacedIndex, 0, shots.pop());
-      presentAnalysis(shots, data, append || keepOthers);
+      // Show the first new shot so its detected outline can be checked.
+      presentAnalysis(shots, data, append || keepOthers, append ? before : keepOthers ? replacedIndex : 0);
       status.dataset.state = "complete";
       status.textContent = ["Primerjava končana.", ...reasons].join(" ");
     } else {
@@ -493,23 +503,46 @@ for (const slot of photoSlots) {
     }
   });
 }
-dropZone.addEventListener("dragover", event => {
-  if (!event.dataTransfer.types.includes("Files")) return;
+const carriesFiles = event => event.dataTransfer?.types.includes("Files");
+function acceptDrops(target, onDrop) {
+  target.addEventListener("dragover", event => {
+    if (!carriesFiles(event)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = processing ? "none" : "copy";
+    target.classList.toggle("is-dragover", !processing);
+  });
+  target.addEventListener("dragleave", event => {
+    if (!(event.relatedTarget instanceof Node) || !target.contains(event.relatedTarget)) {
+      target.classList.remove("is-dragover");
+    }
+  });
+  target.addEventListener("drop", event => {
+    const files = Array.from(event.dataTransfer.files);
+    target.classList.remove("is-dragover");
+    if (!files.length) return;
+    event.preventDefault();
+    if (!processing) onDrop(files);
+  });
+}
+acceptDrops(dropZone, files => void analyzePhotos(files));
+for (const slot of photoSlots) {
+  acceptDrops(slot, files => {
+    const index = Number(slot.dataset.photoSlot);
+    if (analysis?.shots[index]) {
+      void analyzePhotos(files, "current", index);
+    } else {
+      void analyzePhotos(files, analysis ? "append" : "replace");
+    }
+  });
+}
+// A file dropped beside a drop target would otherwise open in the tab and discard the results.
+window.addEventListener("dragover", event => {
+  if (event.defaultPrevented || !carriesFiles(event)) return;
   event.preventDefault();
-  event.dataTransfer.dropEffect = processing ? "none" : "copy";
-  dropZone.classList.toggle("is-dragover", !processing);
+  event.dataTransfer.dropEffect = "none";
 });
-dropZone.addEventListener("dragleave", event => {
-  if (!(event.relatedTarget instanceof Node) || !dropZone.contains(event.relatedTarget)) {
-    dropZone.classList.remove("is-dragover");
-  }
-});
-dropZone.addEventListener("drop", event => {
-  const files = Array.from(event.dataTransfer.files);
-  if (!files.length) return;
-  event.preventDefault();
-  dropZone.classList.remove("is-dragover");
-  void analyzePhotos(files);
+window.addEventListener("drop", event => {
+  if (carriesFiles(event)) event.preventDefault();
 });
 $("first-only").addEventListener("click", () => {
   presentAnalysis(analysis.shots.slice(0, 1), analysis, true);
